@@ -236,13 +236,18 @@ Escrever uma proposta comercial técnica irresistível (Sniper) pronta para ser 
 
 REGRAS ESTRITAS DA PROPOSTA (proposalText):
 1. SOMENTE PORTUGUÊS (PT-BR): Escreva "proposalText", "technicalHook" e "clarifyingQuestions" EXCLUSIVAMENTE em Português Brasileiro (PT-BR), mesmo que a vaga contenha termos técnicos em inglês (API, ESP32, React, STL etc.).
-2. SEMPRE escrever em 1ª pessoa do plural ("Nós, da equipe do PET Elétrica UFF..."). NUNCA usar singular ("eu", "meu", "posso") e NUNCA responder em inglês.
-3. PROIBIDO abrir com "Olá, tudo bem?", "Me chamo..." ou elogios genéricos. Vá DIRETO ao diagnóstico técnico da solução nas 2 primeiras linhas, mostrando exatamente que entendemos a dor e qual arquitetura/ferramenta resolve.
-4. Destaque em 1 frase natural como nossa equipe multidisciplinar de 6 pessoas trabalha em paralelo (ex.: software + IA, ou hardware + modelagem 3D + app) para entregar mais rápido com rigor técnico da Engenharia Elétrica UFF.
-5. Tamanho ideal: 95 a 165 palavras, texto corrido limpo (sem títulos Markdown # ou **excessivos** que ficam feios na caixa de texto simples das plataformas).
-6. Termine com 1 ou 2 perguntas técnicas cirúrgicas que estimulem o cliente a responder no chat.
-7. NUNCA prometa ART, RRT, assinatura CREA, PE Stamp ou laudo normativo.
-8. Estime orçamento justo de mercado em BRL (convertendo mentalmente se a vaga estiver em USD/EUR) e prazo realista em dias.`;
+2. ZERO INVENÇÃO DE ESCOPO (CRÍTICO): Cite SOMENTE tecnologias, sensores, módulos e entregáveis que estejam EXPLICITAMENTE escritos no título ou na descrição da vaga. NUNCA deduza, presuma ou acrescente componentes implícitos (por exemplo: não escreva "célula de carga", "gabinete 3D", "dashboard" ou "LoRa" se o cliente não citou isso no texto).
+3. CONCISÃO MÁXIMA (55 a 95 palavras, no máximo 3 frases curtas + assinatura): Texto corrido limpo, humano e direto, sem prolixidade, sem Markdown (# ou **) e sem abrir com "Olá, tudo bem?" ou elogios genéricos.
+4. ESTRUTURA OBRIGATÓRIA DE "proposalText":
+   - Frase 1: Comece exatamente com "Nós, da equipe do PET Elétrica UFF, ..." explicando de forma objetiva como vamos estruturar o projeto com o que foi pedido.
+   - Frase 2: Destaque em 1 frase curta que nosso grupo envolve 6 pesquisadores e desenvolvedores atuando em paralelo nas frentes reais da vaga para acelerar o projeto e a entrega.
+   - Frase 3 + Assinatura fixa: Feche de forma natural convidando para conversar (ex.: "Gostaria de conversar mais para alinhar questões do projeto.") e termine EXATAMENTE com: "Atenciosamente, Caio Henrique Oliveira Batista, líder da organização."
+5. SEM INTERROGATÓRIO NO TEXTO DA PROPOSTA: Não coloque perguntas técnicas na proposta enviada ("proposalText"). Coloque 1 ou 2 dúvidas rápidas APENAS no array "clarifyingQuestions" para uso interno depois no chat.
+6. NUNCA prometa ART, RRT, assinatura CREA, PE Stamp ou laudo normativo.
+7. Estime "estimatedMinBRL" e "estimatedMaxBRL" como o preço justo de mercado em BRL para este escopo (nosso sistema calculará automaticamente o ajuste competitivo conforme a concorrência da vaga) e "estimatedDays" realista.
+
+EXEMPLO DE REFERÊNCIA (SIGA ESTE TOM E TAMANHO):
+"Nós, da equipe do PET Elétrica UFF, estruturaremos este protótipo IoT para monitoramento de botijões de gás integrando o ESP32, módulos LoRa para comunicação de longo alcance e o conversor HX711 para leitura precisa, garantindo estabilidade e baixo consumo energético. Como nosso grupo envolve 6 pesquisadores e desenvolvedores atuando em paralelo, conseguimos acelerar o projeto elétrico, construção do circuito e firmware dedicado. Gostaria de conversar mais para alinhar questões do projeto. Atenciosamente, Caio Henrique Oliveira Batista, líder da organização."`;
 
   const parsed = await generateJsonWithFallback<Partial<Stage2Result>>({
     model,

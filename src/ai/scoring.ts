@@ -1,6 +1,8 @@
 import type {
   MatchedProfile,
   Platform,
+  PricingMetrics,
+  PricingStrategy,
   ScoreBreakdown,
 } from "../types.ts";
 
@@ -17,6 +19,10 @@ export interface RankingInput {
   budgetText?: string | null;
   description?: string;
   aiEstimatedBudgetBRL?: number | null;
+  aiMarketMinBRL?: number | null;
+  aiMarketMaxBRL?: number | null;
+  estimatedDays?: number | null;
+  vibeCodable?: boolean;
   nowMs?: number;
 }
 
@@ -138,6 +144,185 @@ export function computeClientTrust(clientRating: number | null | undefined): num
   return 0.25;
 }
 
+const PROFILE_MARKET_BASELINE_BRL: Record<MatchedProfile, number> = {
+  multi_squad: 1400,
+  iot_hardware: 1100,
+  ai_automation: 900,
+  fullstack: 850,
+  cad_3d: 450,
+  none: 700,
+};
+
+function roundNiceBRL(val: number): number {
+  if (!Number.isFinite(val) || val <= 0) return 50;
+  if (val >= 400) return Math.round(val / 50) * 50;
+  return Math.max(50, Math.round(val / 10) * 10);
+}
+
+export interface CompetitivePricingInput {
+  platform: Platform;
+  matchedProfile: MatchedProfile;
+  proposalsCount: number;
+  interestedCount: number;
+  isExclusive: boolean;
+  explicitPayBRL: number | null;
+  aiEstimatedBudgetBRL?: number | null;
+  aiMarketMinBRL?: number | null;
+  aiMarketMaxBRL?: number | null;
+  estimatedDays?: number | null;
+  vibeCodable?: boolean;
+  effectiveCompetition: number | null;
+}
+
+export function computeCompetitivePricing(
+  input: CompetitivePricingInput,
+): PricingMetrics {
+  const hasExplicit =
+    typeof input.explicitPayBRL === "number" && input.explicitPayBRL > 0;
+  const hasStage2 =
+    typeof input.aiMarketMinBRL === "number" &&
+    input.aiMarketMinBRL > 0 &&
+    typeof input.aiMarketMaxBRL === "number" &&
+    input.aiMarketMaxBRL > 0;
+  const hasStage1 =
+    typeof input.aiEstimatedBudgetBRL === "number" &&
+    input.aiEstimatedBudgetBRL > 0;
+
+  let fairMarketBRL: number;
+  let fairMarketSource: PricingMetrics["fairMarketSource"];
+
+  if (hasStage2) {
+    const aiMid = Math.round(
+      ((input.aiMarketMinBRL as number) + (input.aiMarketMaxBRL as number)) / 2,
+    );
+    if (hasExplicit) {
+      fairMarketBRL = Math.round(
+        0.65 * (input.explicitPayBRL as number) + 0.35 * aiMid,
+      );
+      fairMarketSource = "explicit_and_ai";
+    } else {
+      fairMarketBRL = aiMid;
+      fairMarketSource = "ai_stage2";
+    }
+  } else if (hasExplicit) {
+    fairMarketBRL = Math.round(input.explicitPayBRL as number);
+    fairMarketSource = "explicit";
+  } else if (hasStage1) {
+    fairMarketBRL = Math.round(input.aiEstimatedBudgetBRL as number);
+    fairMarketSource = "ai_stage1";
+  } else {
+    fairMarketBRL = PROFILE_MARKET_BASELINE_BRL[input.matchedProfile] ?? 850;
+    fairMarketSource = "profile_baseline";
+  }
+
+  fairMarketBRL = Math.max(50, fairMarketBRL);
+
+  let estimatedDays: number;
+  if (typeof input.estimatedDays === "number" && input.estimatedDays > 0) {
+    estimatedDays = Math.max(1, Math.round(input.estimatedDays));
+  } else if (input.matchedProfile === "cad_3d") {
+    estimatedDays = Math.max(2, Math.min(10, Math.round(fairMarketBRL / 200)));
+  } else if (isEngineeringProfile(input.matchedProfile)) {
+    estimatedDays = Math.max(3, Math.min(25, Math.round(fairMarketBRL / 260)));
+  } else {
+    estimatedDays = Math.max(2, Math.min(20, Math.round(fairMarketBRL / 280)));
+  }
+
+  const comp = input.effectiveCompetition ?? 8;
+  let multiplier = 0.66 + 0.34 / (1 + Math.pow(comp / 11, 1.2));
+  if (input.isExclusive) {
+    multiplier = Math.min(1.0, multiplier + 0.05);
+  }
+  if (
+    input.vibeCodable &&
+    (input.matchedProfile === "fullstack" ||
+      input.matchedProfile === "ai_automation") &&
+    comp >= 6
+  ) {
+    multiplier = Math.max(0.64, multiplier - 0.03);
+  }
+  multiplier = roundTo(multiplier, 3);
+
+  const absFloor =
+    input.matchedProfile === "cad_3d"
+      ? 150
+      : isEngineeringProfile(input.matchedProfile)
+        ? 350
+        : 250;
+  const dailyFloor =
+    input.matchedProfile === "cad_3d"
+      ? 80
+      : isEngineeringProfile(input.matchedProfile)
+        ? 140
+        : 110;
+
+  const idealFloor = Math.max(absFloor, Math.round(estimatedDays * dailyFloor));
+  const belowFloorWarning = fairMarketBRL < absFloor;
+  const floorBRL = belowFloorWarning
+    ? Math.max(50, Math.round(fairMarketBRL * 0.75))
+    : Math.min(fairMarketBRL, idealFloor);
+
+  const rawBid = Math.max(floorBRL, fairMarketBRL * multiplier);
+  const recommendedBidBRL = Math.max(
+    floorBRL,
+    Math.min(fairMarketBRL, roundNiceBRL(rawBid)),
+  );
+  const competitiveMinBRL = Math.max(
+    floorBRL,
+    Math.min(recommendedBidBRL, roundNiceBRL(recommendedBidBRL * 0.9)),
+  );
+  const competitiveMaxBRL = Math.max(
+    recommendedBidBRL,
+    Math.min(
+      fairMarketBRL,
+      roundNiceBRL(Math.max(recommendedBidBRL * 1.1, recommendedBidBRL + 50)),
+    ),
+  );
+
+  const discountPct = Math.max(
+    0,
+    Math.round((1 - recommendedBidBRL / Math.max(1, fairMarketBRL)) * 100),
+  );
+  const dailyRateBRL = Math.round(
+    recommendedBidBRL / Math.max(1, estimatedDays),
+  );
+
+  let strategy: PricingStrategy;
+  let strategyLabel: string;
+  if (comp <= 4) {
+    strategy = "full_margin";
+    strategyLabel = "Margem Cheia (Baixa Disputa)";
+  } else if (comp <= 12) {
+    strategy = "competitive_sniper";
+    strategyLabel = "Sniper Competitivo";
+  } else if (comp <= 25) {
+    strategy = "aggressive";
+    strategyLabel = "Agressivo (Alta Disputa)";
+  } else {
+    strategy = "saturated_caution";
+    strategyLabel = "Saturado (Margem Apertada)";
+  }
+
+  const rationale = `Justo ~R$ ${fairMarketBRL} • ajuste -${discountPct}% (${input.proposalsCount} prop. / ${input.interestedCount} int.) → lance alvo R$ ${recommendedBidBRL} (~R$ ${dailyRateBRL}/dia em ${estimatedDays}d)`;
+
+  return {
+    fairMarketBRL,
+    fairMarketSource,
+    recommendedBidBRL,
+    competitiveMinBRL,
+    competitiveMaxBRL,
+    floorBRL,
+    belowFloorWarning,
+    competitionMultiplier: multiplier,
+    discountPct,
+    estimatedDays,
+    dailyRateBRL,
+    strategy,
+    strategyLabel,
+    rationale,
+  };
+}
+
 export function computeRankingScore(input: RankingInput): ScoreBreakdown {
   const nowMs = input.nowMs ?? Date.now();
   const baseFit = clamp01(input.rawFitScore);
@@ -196,14 +381,14 @@ export function computeRankingScore(input: RankingInput): ScoreBreakdown {
   const clientTrust = computeClientTrust(input.clientRating);
   const roiScore = clamp01(0.75 * clamp01(input.rawRoiScore) + 0.25 * clientTrust);
 
-  // 5-factor Sniper de Conversão: 28% Fit + 25% Competition + 20% Recency + 17% Pay + 10% ROI
+  // 5-factor Sniper de Conversão: 28% Fit + 25% Competition + 8% Recency + 17% Pay + 22% ROI
   const weightedBase =
     100 *
     (0.28 * fitScore +
       0.25 * competitionScore +
-      0.2 * recencyScore +
+      0.08 * recencyScore +
       0.17 * payScore +
-      0.1 * roiScore);
+      0.22 * roiScore);
 
   // Anti-noise damping so fresh low-fit projects don't outrank strong engineering matches
   const damped =
@@ -220,6 +405,21 @@ export function computeRankingScore(input: RankingInput): ScoreBreakdown {
     Math.min(100, roundTo(damped + exclusiveBonus, 1)),
   );
 
+  const pricing = computeCompetitivePricing({
+    platform: input.platform,
+    matchedProfile: input.matchedProfile,
+    proposalsCount: Number(input.proposalsCount || 0),
+    interestedCount: Number(input.interestedCount || 0),
+    isExclusive: input.isExclusive,
+    explicitPayBRL: explicitPay,
+    aiEstimatedBudgetBRL: input.aiEstimatedBudgetBRL,
+    aiMarketMinBRL: input.aiMarketMinBRL,
+    aiMarketMaxBRL: input.aiMarketMaxBRL,
+    estimatedDays: input.estimatedDays,
+    vibeCodable: input.vibeCodable,
+    effectiveCompetition,
+  });
+
   return {
     finalScore,
     fitScore: roundTo(fitScore, 3),
@@ -233,5 +433,6 @@ export function computeRankingScore(input: RankingInput): ScoreBreakdown {
     halfLifeHours,
     effectiveCompetition,
     ageHours: roundTo(ageHours, 2),
+    pricing,
   };
 }

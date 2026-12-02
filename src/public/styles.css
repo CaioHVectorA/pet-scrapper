@@ -398,6 +398,56 @@ textarea {
   border-radius: 8px;
   padding: 6px 10px;
 }
+.pricing-box {
+  display: grid;
+  gap: 4px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface-alt));
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border-radius: 8px;
+  padding: 8px 10px;
+  font-size: 0.8rem;
+}
+.pricing-main {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.pricing-main small {
+  color: var(--muted);
+  font-size: 0.76rem;
+}
+.pricing-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+.pricing-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid var(--border);
+}
+.pricing-badge-full { border-color: var(--ok); color: var(--ok); background: color-mix(in srgb, var(--ok) 12%, transparent); }
+.pricing-badge-sniper { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.pricing-badge-aggressive { border-color: var(--warn); color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, transparent); }
+.pricing-badge-saturated { border-color: var(--danger); color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, transparent); }
+.pricing-floor-warn {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.71rem;
+  font-weight: 700;
+  border: 1px solid var(--danger);
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
 .badge-profile { border-color: var(--accent); color: var(--accent); }
 .badge-locked { border-color: var(--warn); color: var(--warn); }
 .badge-discarded { border-color: var(--danger); color: var(--danger); }

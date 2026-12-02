@@ -460,10 +460,10 @@ export function buildHeuristicProposalPreview(
   const days = evalResult.matchedHint === "cad_3d" ? 4 : 7;
 
   const proposalText = [
-    `Nós, da equipe do ${collectiveName}, analisamos o escopo de "${job.title}" e já desenhamos uma abordagem direta usando ${kwList} para entregar uma solução estável e bem estruturada.`,
-    `Por atuarmos como núcleo multidisciplinar com 6 integrantes da Engenharia Elétrica (UFF), dividimos as frentes em paralelo para acelerar a entrega sem abrir mão de testes e documentação clara.`,
-    `Para fecharmos o orçamento e o cronograma exatos hoje mesmo, dois pontos rápidos: já existe algum código/protótipo ou referência visual inicial, e qual é o prazo ideal para colocarmos a primeira versão em operação?`,
-  ].join("\n\n");
+    `Nós, da equipe do ${collectiveName}, estruturaremos "${job.title}" com foco direto em ${kwList}, garantindo estabilidade e entrega funcional conforme o escopo descrito.`,
+    `Como nosso grupo envolve 6 pesquisadores e desenvolvedores da Engenharia Elétrica UFF atuando em paralelo, conseguimos acelerar o desenvolvimento técnico sem abrir mão de validação.`,
+    `Gostaria de conversar mais para alinhar questões do projeto. Atenciosamente, Caio Henrique Oliveira Batista, líder da organização.`,
+  ].join(" ");
 
   return {
     proposalText,
@@ -473,7 +473,7 @@ export function buildHeuristicProposalPreview(
     suggestedSquad: squadMap[evalResult.matchedHint],
     technicalHook: `Prévia local (configure GEMINI_API_KEY para Sniper IA completo) — match em ${kwList}`,
     clarifyingQuestions: [
-      "Já existe código, modelo 3D ou referência técnica inicial?",
+      "Já existe código, protótipo ou referência técnica inicial?",
       "Qual o prazo-alvo para o primeiro entregável funcional?",
     ],
   };

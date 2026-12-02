@@ -129,6 +129,8 @@ export class AiPipelineManager {
           )
         : null;
 
+      const isVibe =
+        matchedProfile === "fullstack" || matchedProfile === "ai_automation";
       const breakdown = computeRankingScore({
         platform: job.platform,
         matchedProfile,
@@ -142,6 +144,10 @@ export class AiPipelineManager {
         budgetText: job.budget_text,
         description: job.description,
         aiEstimatedBudgetBRL: guardrails.extractedBudgetBRL,
+        aiMarketMinBRL: preview ? preview.estimatedMinBRL : null,
+        aiMarketMaxBRL: preview ? preview.estimatedMaxBRL : null,
+        estimatedDays: preview ? preview.estimatedDays : null,
+        vibeCodable: isVibe,
       });
 
       const updated = this.db.updateJobAnalysis(job.id, {
@@ -152,13 +158,15 @@ export class AiPipelineManager {
         matched_profile: matchedProfile,
         confidence: guardrails.heuristicConfidence,
         proposal_text: preview ? preview.proposalText : null,
-        estimated_min_brl: preview
-          ? preview.estimatedMinBRL
-          : breakdown.detectedPayBRL,
-        estimated_max_brl: preview
-          ? preview.estimatedMaxBRL
-          : breakdown.detectedPayBRL,
-        estimated_days: preview ? preview.estimatedDays : null,
+        estimated_min_brl:
+          breakdown.pricing?.competitiveMinBRL ??
+          (preview ? preview.estimatedMinBRL : breakdown.detectedPayBRL),
+        estimated_max_brl:
+          breakdown.pricing?.competitiveMaxBRL ??
+          (preview ? preview.estimatedMaxBRL : breakdown.detectedPayBRL),
+        estimated_days:
+          breakdown.pricing?.estimatedDays ??
+          (preview ? preview.estimatedDays : null),
         technical_hook: preview
           ? preview.technicalHook
           : `Triagem local (${guardrails.detectedKeywords.slice(0, 4).join(", ") || matchedProfile})`,
@@ -176,6 +184,9 @@ export class AiPipelineManager {
           ...breakdown,
           rawFitScore: guardrails.heuristicFitScore,
           rawRoiScore: guardrails.heuristicRoiScore,
+          aiMarketMinBRL: preview ? preview.estimatedMinBRL : null,
+          aiMarketMaxBRL: preview ? preview.estimatedMaxBRL : null,
+          vibeCodable: isVibe,
         },
       });
 
@@ -201,13 +212,11 @@ export class AiPipelineManager {
             matchedProfile: job.matched_profile,
             confidence: job.confidence,
             fitScore:
-              (job.score_breakdown as { rawFitScore?: number } | null)
-                ?.rawFitScore ?? job.fit_score,
+              job.score_breakdown?.rawFitScore ?? job.fit_score,
             roiScore:
-              (job.score_breakdown as { rawRoiScore?: number } | null)
-                ?.rawRoiScore ?? job.roi_score,
+              job.score_breakdown?.rawRoiScore ?? job.roi_score,
             estimatedBudgetBRL: job.detected_pay_brl,
-            vibeCodable: true,
+            vibeCodable: job.score_breakdown?.vibeCodable ?? true,
             isNicheProprietary: false,
           }
         : await runStage1WithGemini(
@@ -287,6 +296,10 @@ export class AiPipelineManager {
         budgetText: job.budget_text,
         description: job.description,
         aiEstimatedBudgetBRL: stage1.estimatedBudgetBRL,
+        aiMarketMinBRL: job.score_breakdown?.aiMarketMinBRL ?? null,
+        aiMarketMaxBRL: job.score_breakdown?.aiMarketMaxBRL ?? null,
+        estimatedDays: job.estimated_days ?? null,
+        vibeCodable: stage1.vibeCodable,
       });
 
       const updated = this.db.updateJobAnalysis(job.id, {
@@ -297,9 +310,11 @@ export class AiPipelineManager {
         matched_profile: stage1.matchedProfile,
         confidence: stage1.confidence,
         proposal_text: null,
-        estimated_min_brl: breakdown.detectedPayBRL,
-        estimated_max_brl: breakdown.detectedPayBRL,
-        estimated_days: null,
+        estimated_min_brl:
+          breakdown.pricing?.competitiveMinBRL ?? breakdown.detectedPayBRL,
+        estimated_max_brl:
+          breakdown.pricing?.competitiveMaxBRL ?? breakdown.detectedPayBRL,
+        estimated_days: breakdown.pricing?.estimatedDays ?? null,
         technical_hook: stage1.reason,
         questions: [],
         suggested_squad: [],
@@ -315,6 +330,9 @@ export class AiPipelineManager {
           ...breakdown,
           rawFitScore: effectiveRawFit,
           rawRoiScore: stage1.roiScore,
+          aiMarketMinBRL: job.score_breakdown?.aiMarketMinBRL ?? null,
+          aiMarketMaxBRL: job.score_breakdown?.aiMarketMaxBRL ?? null,
+          vibeCodable: stage1.vibeCodable,
         },
       });
 
@@ -351,6 +369,10 @@ export class AiPipelineManager {
       budgetText: job.budget_text,
       description: job.description,
       aiEstimatedBudgetBRL: stage1.estimatedBudgetBRL ?? stage2MidPay,
+      aiMarketMinBRL: stage2.estimatedMinBRL,
+      aiMarketMaxBRL: stage2.estimatedMaxBRL,
+      estimatedDays: stage2.estimatedDays,
+      vibeCodable: stage1.vibeCodable,
     });
 
     const updated = this.db.updateJobAnalysis(job.id, {
@@ -361,9 +383,12 @@ export class AiPipelineManager {
       matched_profile: stage1.matchedProfile,
       confidence: stage1.confidence,
       proposal_text: stage2.proposalText,
-      estimated_min_brl: stage2.estimatedMinBRL,
-      estimated_max_brl: stage2.estimatedMaxBRL,
-      estimated_days: stage2.estimatedDays,
+      estimated_min_brl:
+        breakdown.pricing?.competitiveMinBRL ?? stage2.estimatedMinBRL,
+      estimated_max_brl:
+        breakdown.pricing?.competitiveMaxBRL ?? stage2.estimatedMaxBRL,
+      estimated_days:
+        breakdown.pricing?.estimatedDays ?? stage2.estimatedDays,
       technical_hook: stage2.technicalHook,
       questions: stage2.clarifyingQuestions,
       suggested_squad: stage2.suggestedSquad,
@@ -379,6 +404,9 @@ export class AiPipelineManager {
         ...breakdown,
         rawFitScore: effectiveRawFit,
         rawRoiScore: stage1.roiScore,
+        aiMarketMinBRL: stage2.estimatedMinBRL,
+        aiMarketMaxBRL: stage2.estimatedMaxBRL,
+        vibeCodable: stage1.vibeCodable,
       },
     });
 

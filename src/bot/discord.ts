@@ -36,8 +36,10 @@ function buildJobEmbed(job: JobRecord): EmbedBuilder {
   const color = isDiscarded ? 0xef4444 : isLocked ? 0xf59e0b : 0x10b981;
   const platformLabel = PLATFORM_LABELS[job.platform] || job.platform;
   const profileLabel = PROFILE_LABELS[job.matched_profile] || job.matched_profile;
-  const budgetRange =
-    job.estimated_min_brl && job.estimated_max_brl
+  const pricing = job.score_breakdown?.pricing;
+  const budgetRange = pricing
+    ? `Lance R$ ${pricing.recommendedBidBRL} (faixa R$ ${pricing.competitiveMinBRL}–${pricing.competitiveMaxBRL} • ${pricing.estimatedDays}d • Mercado ~R$ ${pricing.fairMarketBRL}, -${pricing.discountPct}%)`
+    : job.estimated_min_brl && job.estimated_max_brl
       ? `R$ ${job.estimated_min_brl} – R$ ${job.estimated_max_brl} (${job.estimated_days || "?"}d)`
       : job.budget_text || "Aberto";
 

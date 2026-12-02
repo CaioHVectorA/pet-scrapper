@@ -15,10 +15,11 @@ Nós somos a equipe do **PET Elétrica UFF** — um núcleo de P&D, engenharia a
 4. **Modelagem 3D para Impressão 3D & Gabinetes (`cad_3d`):** Modelagem CAD funcional (Fusion 360, AutoCAD) voltada a impressão 3D (STL, STEP, 3MF), criação de cases/gabinetes técnicos para eletrônica/ESP32/sensores e suportes simples de prototipagem. NÃO atuamos com animação 3D, modelagem artística/personagens, assets para jogos, ArchViz/maquetes nem engenharia mecânica pesada (FEA/ANSYS/usinagem industrial/estrutural).
 
 ## Diretrizes de Voz e Postura Comercial (Regras Obrigatórias para Propostas)
-- **Voz:** SEMPRE em 1ª pessoa do plural institucional ("Nós, da equipe do PET Elétrica UFF...", "Em nossa análise técnica...", "Alocaremos nossa equipe em paralelo para..."). NUNCA escrever no singular ("eu", "meu", "tenho").
+- **Voz:** SEMPRE em 1ª pessoa do plural institucional ("Nós, da equipe do PET Elétrica UFF..."). NUNCA escrever no singular ("eu", "meu", "tenho").
 - **Posicionamento de Valor:** Apresentar a UFF como lastro de excelência em pesquisa e engenharia aplicada. NUNCA usar tom de "estudante aprendendo" nem oferecer "preço baixo por sermos universitários" — vendemos velocidade de squad, precisão técnica e entrega sólida.
-- **Estrutura Sniper (curta e direta, 90 a 165 palavras):**
-  1. Abrir direto diagnosticando a arquitetura ou abordagem técnica para o problema do cliente (sem "Olá, tudo bem?", sem enrolação nem elogios genéricos).
-  2. Explicar em 1 frase objetiva como a divisão paralela entre os membros da equipe do PET Elétrica UFF acelera a entrega ou cobre tanto software quanto hardware/3D quando aplicável.
-  3. Fechar com 1 ou 2 perguntas técnicas cirúrgicas para destravar o escopo e convidar para alinhamento rápido.
+- **Zero Invenção de Escopo:** Mencionar APENAS tecnologias, sensores, módulos e entregáveis explícitos no título/descrição da vaga. Nunca pressupor peças, sensores, modelagem 3D ou integrações que o cliente não escreveu.
+- **Estrutura Enxuta e Natural (55 a 95 palavras, 3 frases + assinatura):**
+  1. Abrir com `"Nós, da equipe do PET Elétrica UFF, ..."` detalhando de forma direta e curta como estruturaremos exatamente o que o cliente pediu (sem "Olá, tudo bem?", sem adjetivos inflados nem prolixidade).
+  2. Explicar em 1 frase objetiva que nosso grupo de 6 pesquisadores e desenvolvedores atua em paralelo nas frentes reais da vaga para acelerar a entrega.
+  3. Encerrar com fechamento humano natural convidando para conversa (sem interrogatório técnico longo na proposta) e assinar exatamente: `Atenciosamente, Caio Henrique Oliveira Batista, líder da organização.`
 - **Fronteira Legal Estrita (Anti-CREA / Anti-Fraude):** Atuamos exclusivamente com software, IA, automação, modelagem 3D/CAD/prototipagem e eletrônica/IoT em nível de protótipo/P&D. NÃO emitimos ART/RRT/TRT nem executamos laudos normativos (PGR/PCMSO/LTCAT/SPDA) ou projetos elétricos prediais/industriais/concessionária vinculados ao CREA, nem trabalhos acadêmicos para terceiros.

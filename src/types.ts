@@ -43,6 +43,34 @@ export interface ScrapedJobInput {
   clientReviews?: number | null;
 }
 
+export type PricingStrategy =
+  | "full_margin"
+  | "competitive_sniper"
+  | "aggressive"
+  | "saturated_caution";
+
+export interface PricingMetrics {
+  fairMarketBRL: number;
+  fairMarketSource:
+    | "explicit_and_ai"
+    | "explicit"
+    | "ai_stage2"
+    | "ai_stage1"
+    | "profile_baseline";
+  recommendedBidBRL: number;
+  competitiveMinBRL: number;
+  competitiveMaxBRL: number;
+  floorBRL: number;
+  belowFloorWarning: boolean;
+  competitionMultiplier: number;
+  discountPct: number;
+  estimatedDays: number;
+  dailyRateBRL: number;
+  strategy: PricingStrategy;
+  strategyLabel: string;
+  rationale: string;
+}
+
 export interface ScoreBreakdown {
   finalScore: number;
   fitScore: number;
@@ -56,6 +84,12 @@ export interface ScoreBreakdown {
   halfLifeHours: number;
   effectiveCompetition: number | null;
   ageHours: number;
+  pricing?: PricingMetrics;
+  rawFitScore?: number;
+  rawRoiScore?: number;
+  aiMarketMinBRL?: number | null;
+  aiMarketMaxBRL?: number | null;
+  vibeCodable?: boolean;
 }
 
 export interface JobRecord {

@@ -193,10 +193,39 @@ function renderScoreBreakdown(job) {
     <div class="score-breakdown-bar">
       <span>Fit <strong>${fit}%</strong> (28%)</span>
       <span>• Disputa <strong>${comp}%</strong> (25%)</span>
-      <span>• Recência <strong>${rec}%</strong> (20%)</span>
+      <span>• ROI <strong>${roi}%</strong> (22%)</span>
       <span>• Paga <strong>${payLabel}</strong> (${pay}% • 17%)</span>
-      <span>• ROI <strong>${roi}%</strong> (10%)</span>
+      <span>• Recência <strong>${rec}%</strong> (8%)</span>
       ${bonus}
+    </div>
+  `;
+}
+
+function renderPricingBox(job) {
+  const p = job.score_breakdown && job.score_breakdown.pricing;
+  if (job.status === "discarded" || !p) return "";
+  const stratClass =
+    p.strategy === "full_margin"
+      ? "pricing-badge-full"
+      : p.strategy === "competitive_sniper"
+        ? "pricing-badge-sniper"
+        : p.strategy === "aggressive"
+          ? "pricing-badge-aggressive"
+          : "pricing-badge-saturated";
+  const floorWarn = p.belowFloorWarning
+    ? `<span class="pricing-floor-warn" title="Orçamento abaixo do piso mínimo recomendado">Abaixo do piso</span>`
+    : "";
+  return `
+    <div class="pricing-box">
+      <div class="pricing-main">
+        <span>Lance Competitivo: <strong>R$ ${p.recommendedBidBRL}</strong> <small>(faixa R$ ${p.competitiveMinBRL}–${p.competitiveMaxBRL})</small></span>
+        <span class="pricing-badge ${stratClass}">${escapeHtml(p.strategyLabel)}</span>
+        ${floorWarn}
+      </div>
+      <div class="pricing-sub">
+        <span>Mercado justo: <strong>~R$ ${p.fairMarketBRL}</strong> (-${p.discountPct}% pela disputa)</span>
+        <span>• Prazo: <strong>${p.estimatedDays}d</strong> (~R$ ${p.dailyRateBRL}/dia)</span>
+      </div>
     </div>
   `;
 }
@@ -258,6 +287,7 @@ function renderJobs() {
 
       const hasProposal = Boolean(job.proposal_text && job.proposal_text.trim().length > 0);
       const breakdownBar = renderScoreBreakdown(job);
+      const pricingBox = renderPricingBox(job);
       const targetLink = escapeHtml(job.bid_url || job.url);
 
       return `
@@ -284,6 +314,7 @@ function renderJobs() {
           </div>
 
           ${breakdownBar}
+          ${pricingBox}
           <div class="badge-row">${tagsHtml}</div>
 
           <div class="job-desc-box">${escapeHtml(job.description)}</div>
@@ -490,6 +521,7 @@ els.jobsContainer.addEventListener("click", async (e) => {
           rank_score: targetJob.rank_score,
           pay_score: targetJob.pay_score,
           detected_pay_brl: targetJob.detected_pay_brl,
+          pricing: targetJob.score_breakdown?.pricing ?? null,
           score_breakdown: targetJob.score_breakdown,
           estimated_min_brl: targetJob.estimated_min_brl,
           estimated_max_brl: targetJob.estimated_max_brl,

@@ -4,7 +4,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evaluateGuardrails } from "../src/ai/guardrails.ts";
 import { AiPipelineManager } from "../src/ai/pipeline.ts";
-import { computeRankingScore, parsePayToBRL } from "../src/ai/scoring.ts";
+import {
+  computeCompetitivePricing,
+  computeRankingScore,
+  parsePayToBRL,
+} from "../src/ai/scoring.ts";
 import { setRuntimeGeminiApiKey } from "../src/config.ts";
 import { createAppDatabase } from "../src/db/index.ts";
 import { createApp } from "../src/index.ts";
@@ -536,6 +540,10 @@ describe("Workana Drop & API Workflow", () => {
     };
     expect(uwGenJson.ok).toBe(true);
     expect(uwGenJson.job.proposal_text).toContain("Nós, da equipe do PET Elétrica UFF");
+    expect(uwGenJson.job.proposal_text).toContain(
+      "Atenciosamente, Caio Henrique Oliveira Batista, líder da organização.",
+    );
+    expect(uwGenJson.job.proposal_text.trim().split(/\s+/).length).toBeLessThanOrEqual(110);
 
     const userJsRes = await app.handle(
       new Request("http://localhost:3000/scripts/upwork-sync.user.js"),
@@ -797,5 +805,92 @@ describe("Workana Drop & API Workflow", () => {
     );
 
     db.close();
+  });
+
+  test("weighs ROI (22%) above Recency (8%) and computes competition-aware fair pricing", () => {
+    const now = 1_800_000_000_000;
+
+    // 1. ROI (22%) beats Recency (8%): 36h high-ROI beats 10m low-ROI with identical fit, competition, pay
+    const highRoiOlder = computeRankingScore({
+      platform: "99freelas",
+      matchedProfile: "fullstack",
+      rawFitScore: 0.8,
+      rawRoiScore: 0.95,
+      proposalsCount: 4,
+      interestedCount: 6,
+      publishedAtMs: now - 36 * 3_600_000,
+      isExclusive: false,
+      clientRating: 4.8,
+      budgetText: "R$ 1.200",
+      nowMs: now,
+    });
+    const lowRoiBrandNew = computeRankingScore({
+      platform: "99freelas",
+      matchedProfile: "fullstack",
+      rawFitScore: 0.8,
+      rawRoiScore: 0.25,
+      proposalsCount: 4,
+      interestedCount: 6,
+      publishedAtMs: now - 10 * 60_000,
+      isExclusive: false,
+      clientRating: 4.8,
+      budgetText: "R$ 1.200",
+      nowMs: now,
+    });
+    expect(highRoiOlder.roiScore).toBeGreaterThan(lowRoiBrandNew.roiScore);
+    expect(highRoiOlder.finalScore).toBeGreaterThan(lowRoiBrandNew.finalScore);
+
+    // 2. Competitive pricing curve: low vs high dispute, floor protection, and Pro exclusivity
+    const lowDispute = computeCompetitivePricing({
+      platform: "99freelas",
+      matchedProfile: "iot_hardware",
+      proposalsCount: 2,
+      interestedCount: 3,
+      isExclusive: false,
+      explicitPayBRL: 1500,
+      effectiveCompetition: 2.25,
+    });
+    const highDispute = computeCompetitivePricing({
+      platform: "99freelas",
+      matchedProfile: "iot_hardware",
+      proposalsCount: 28,
+      interestedCount: 40,
+      isExclusive: false,
+      explicitPayBRL: 1500,
+      effectiveCompetition: 31,
+    });
+    const exclusiveSameDispute = computeCompetitivePricing({
+      platform: "99freelas",
+      matchedProfile: "iot_hardware",
+      proposalsCount: 28,
+      interestedCount: 40,
+      isExclusive: true,
+      explicitPayBRL: 1500,
+      effectiveCompetition: 31,
+    });
+
+    expect(lowDispute.strategy).toBe("full_margin");
+    expect(highDispute.strategy).toBe("saturated_caution");
+    expect(highDispute.recommendedBidBRL).toBeLessThan(lowDispute.recommendedBidBRL);
+    expect(highDispute.discountPct).toBeGreaterThan(15);
+    expect(highDispute.recommendedBidBRL).toBeGreaterThanOrEqual(highDispute.floorBRL);
+    expect(exclusiveSameDispute.competitionMultiplier).toBeGreaterThan(
+      highDispute.competitionMultiplier,
+    );
+
+    const lowBudgetWarn = computeCompetitivePricing({
+      platform: "99freelas",
+      matchedProfile: "iot_hardware",
+      proposalsCount: 5,
+      interestedCount: 8,
+      isExclusive: false,
+      explicitPayBRL: 200,
+      effectiveCompetition: 5.75,
+    });
+    expect(lowBudgetWarn.belowFloorWarning).toBe(true);
+    expect(highRoiOlder.pricing).toBeDefined();
+    expect(highRoiOlder.pricing!.recommendedBidBRL).toBeLessThanOrEqual(
+      highRoiOlder.pricing!.fairMarketBRL,
+    );
   });
 });

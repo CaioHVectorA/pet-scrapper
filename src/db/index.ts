@@ -74,12 +74,12 @@ function safeParseJsonArray(raw: string | null | undefined): string[] {
   }
 }
 
-function safeParseBreakdown(raw: string | null | undefined): (ScoreBreakdown & { rawFitScore?: number; rawRoiScore?: number }) | null {
+function safeParseBreakdown(raw: string | null | undefined): ScoreBreakdown | null {
   if (!raw || raw === "{}") return null;
   try {
     const parsed = JSON.parse(raw) as Partial<ScoreBreakdown>;
     if (typeof parsed.finalScore !== "number") return null;
-    return parsed as ScoreBreakdown & { rawFitScore?: number; rawRoiScore?: number };
+    return parsed as ScoreBreakdown;
   } catch {
     return null;
   }
@@ -380,6 +380,12 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
         ? Math.round((row.estimated_min_brl + row.estimated_max_brl) / 2)
         : row.estimated_min_brl ?? null);
 
+    const vibeCodable =
+      typeof prev?.vibeCodable === "boolean"
+        ? prev.vibeCodable
+        : row.matched_profile === "fullstack" ||
+          row.matched_profile === "ai_automation";
+
     const breakdown = computeRankingScore({
       platform: row.platform,
       matchedProfile: row.matched_profile,
@@ -393,10 +399,21 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
       budgetText: row.budget_text,
       description: row.description,
       aiEstimatedBudgetBRL: fallbackAiPay,
+      aiMarketMinBRL: prev?.aiMarketMinBRL ?? null,
+      aiMarketMaxBRL: prev?.aiMarketMaxBRL ?? null,
+      estimatedDays: row.estimated_days ?? null,
+      vibeCodable,
       nowMs,
     });
 
-    const storedBreakdown = { ...breakdown, rawFitScore, rawRoiScore };
+    const storedBreakdown: ScoreBreakdown = {
+      ...breakdown,
+      rawFitScore,
+      rawRoiScore,
+      aiMarketMinBRL: prev?.aiMarketMinBRL ?? null,
+      aiMarketMaxBRL: prev?.aiMarketMaxBRL ?? null,
+      vibeCodable,
+    };
 
     db.query(
       `UPDATE jobs SET
@@ -407,6 +424,9 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
         pay_score = ?,
         roi_score = ?,
         detected_pay_brl = ?,
+        estimated_min_brl = ?,
+        estimated_max_brl = ?,
+        estimated_days = ?,
         score_breakdown_json = ?,
         updated_at = datetime('now')
        WHERE id = ?`,
@@ -418,6 +438,9 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
       breakdown.payScore,
       breakdown.roiScore,
       breakdown.detectedPayBRL,
+      breakdown.pricing?.competitiveMinBRL ?? row.estimated_min_brl,
+      breakdown.pricing?.competitiveMaxBRL ?? row.estimated_max_brl,
+      breakdown.pricing?.estimatedDays ?? row.estimated_days,
       JSON.stringify(storedBreakdown),
       id,
     );
@@ -461,7 +484,7 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
       pay_score?: number;
       roi_score?: number;
       detected_pay_brl?: number | null;
-      score_breakdown?: (ScoreBreakdown & { rawFitScore?: number; rawRoiScore?: number }) | null;
+      score_breakdown?: ScoreBreakdown | null;
     },
   ): JobRecord | null {
     db.query(

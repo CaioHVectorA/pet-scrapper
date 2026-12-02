@@ -48,7 +48,10 @@ export interface ScoreBreakdown {
   fitScore: number;
   competitionScore: number;
   recencyScore: number;
+  payScore: number;
   roiScore: number;
+  detectedPayBRL: number | null;
+  paySource: "explicit" | "ai_estimate" | "unknown";
   exclusiveBonus: number;
   halfLifeHours: number;
   effectiveCompetition: number | null;
@@ -92,7 +95,9 @@ export interface JobRecord {
   fit_score: number;
   competition_score: number;
   recency_score: number;
+  pay_score: number;
   roi_score: number;
+  detected_pay_brl: number | null;
   score_breakdown: ScoreBreakdown | null;
   locked_by: string | null;
   locked_at: string | null;
@@ -108,6 +113,7 @@ export interface Stage1Result {
   confidence: number;
   fitScore: number;
   roiScore: number;
+  estimatedBudgetBRL: number | null;
   vibeCodable: boolean;
   isNicheProprietary: boolean;
 }

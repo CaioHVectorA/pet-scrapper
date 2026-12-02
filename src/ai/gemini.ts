@@ -134,20 +134,23 @@ REGRAS CRÍTICAS PARA discard = true (TOLERÂNCIA ZERO):
 1. Qualquer pedido que exija emissão de ART, RRT, TRT, laudos normativos (PGR, PCMSO, LTCAT, PPRA, NR-10, SPDA), aprovação em concessionária de energia (Enel, Light, Cemig etc.), assinatura de engenheiro registrado no CREA, projeto elétrico predial/industrial executivo, ou equivalente internacional (PE Stamp, licensed professional engineer sign-off, building permit drawings).
 2. Qualquer pedido de trabalho acadêmico, TCC, prova, monografia, homework/assignment ou artigo universitário para terceiros.
 3. Cheats/hacks de jogos, aimbot, wallhack, mod menu, bypass de anti-cheat ou invasão/phishing.
-4. Vagas fora das nossas 4 frentes técnicas (ex.: edição de vídeo social media, tráfego pago/anúncios, redação pura, contabilidade, direito, arquitetura pura sem modelagem 3D/produto).
+4. **3D fora do nosso escopo:** Animação 3D, motion graphics, VFX, rigging, escultura/personagens 3D, game art / jogos 3D (Unity/Unreal/Godot), ArchViz/maquetes arquitetônicas, render artístico/publicitário, OU engenharia mecânica pesada (análise estrutural FEA/ANSYS/CFD, usinagem CNC industrial, engrenagens/transmissões mecânicas complexas, hidráulica/pneumática pesada, fuselagens).
+5. Vagas fora das nossas 4 frentes técnicas (ex.: edição de vídeo social media, tráfego pago/anúncios, redação pura, contabilidade, direito, arquitetura pura).
 
-CRITÉRIOS DE PONTUAÇÃO (fitScore e roiScore de 0.0 a 1.0):
-- **Engenharia, Hardware/IoT, PCB e Modelagem 3D/CAD (PRIORIDADE MÁXIMA: fitScore 0.85–1.00):** Projetos de ESP32, Arduino, sensores, PCB, protótipos físicos, automação embarcada e CAD/impressão 3D trazem grande ganho de experiência técnica e motivação ao time.
-- **Software, Apps, SaaS, Bots e IA genéricos "vibecodáveis" (fitScore 0.72–0.92):** Mesmo que complexos, aplicações web/mobile, dashboards, APIs, scrapers e agentes de IA gerais são muito bem-vindos (vibeCodable: true).
+CRITÉRIOS DE PONTUAÇÃO (fitScore, roiScore e estimatedBudgetBRL):
+- **Engenharia Elétrica, Hardware/IoT, PCB e Multi-Squad (PRIORIDADE MÁXIMA: fitScore 0.85–1.00):** Projetos de ESP32, Arduino, sensores, PCB, protótipos físicos e sistemas integrados hardware+software trazem grande ganho de experiência e motivação ao time.
+- **Software, Apps, SaaS, Bots e IA genéricos "vibecodáveis" (fitScore 0.75–0.92):** Mesmo que complexos, aplicações web/mobile, dashboards, APIs, scrapers e agentes de IA gerais são muito convenientes (vibeCodable: true).
+- **Modelagem 3D APENAS para Impressão 3D & Gabinetes de Engenharia ("cad_3d", MENOR PRIORIDADE: fitScore 0.55–0.72):** Aceitar SOMENTE modelagem CAD funcional (Fusion 360/AutoCAD) voltada a impressão 3D (STL/STEP/3MF), cases de eletrônica ou suportes simples. Pontuar abaixo de Eng/Dev por termos menor expertise dedicada.
 - **PENALIZAÇÃO FORTE (fitScore <= 0.35, isNicheProprietary: true):** Integrações muito específicas com ERPs/sistemas fechados obscuros (SAP ABAP, TOTVS/Protheus, legado Delphi/Cobol, sistemas proprietários sem API pública) ou sites genéricos WordPress/Elementor.
-- **roiScore (0.0–1.0):** Avalie retorno financeiro vs esforço considerando aceleração por vibecoding e valor estratégico para o portfólio do coletivo.
+- **roiScore (0.0–1.0):** Avalie retorno financeiro vs esforço considerando aceleração por vibecoding e valor estratégico.
+- **estimatedBudgetBRL (inteiro em Reais):** Se houver orçamento explícito, converta para BRL (ex.: 1 USD ≈ 5.8 BRL). Se estiver "Aberto", estime o valor justo realista de mercado em BRL para este projeto (ex.: 450, 1200, 3500) ou 0 se for impossível estimar.
 
 PERFIS VÁLIDOS para matchedProfile:
 - "fullstack": Web, mobile, APIs, SaaS, bancos de dados, scripts web.
 - "ai_automation": LLMs, Gemini/OpenAI, RAG, chatbots WhatsApp/Discord/Telegram, scrapers, automação de processos/dados.
 - "iot_hardware": ESP32, Arduino, sensores, LoRa/MQTT/BLE, firmware, PCB/esquemáticos para prototipagem.
-- "cad_3d": Modelagem 3D (Fusion 360, SolidWorks, AutoCAD 2D/3D, Blender), cases/gabinetes técnicos, peças mecânicas, impressão 3D (STL/STEP) e renderização técnica.
-- "multi_squad": Combina 2+ frentes (ex.: Hardware IoT + Case 3D + App/IA).
+- "cad_3d": Exclusivamente modelagem 3D para impressão 3D (STL/STEP/3MF), gabinetes/cases de engenharia e suportes funcionais simples.
+- "multi_squad": Combina 2+ frentes (ex.: Hardware IoT + Case Impressão 3D + App/IA).
 - "none": Quando discard = true.
 
 Escreva "reason" em português claro e conciso (1 frase).`;
@@ -176,6 +179,7 @@ Escreva "reason" em português claro e conciso (1 frase).`;
         confidence: { type: Type.NUMBER },
         fitScore: { type: Type.NUMBER },
         roiScore: { type: Type.NUMBER },
+        estimatedBudgetBRL: { type: Type.INTEGER },
         vibeCodable: { type: Type.BOOLEAN },
         isNicheProprietary: { type: Type.BOOLEAN },
       },
@@ -186,6 +190,7 @@ Escreva "reason" em português claro e conciso (1 frase).`;
         "confidence",
         "fitScore",
         "roiScore",
+        "estimatedBudgetBRL",
         "vibeCodable",
         "isNicheProprietary",
       ],
@@ -199,6 +204,8 @@ Escreva "reason" em português claro e conciso (1 frase).`;
   const clamp = (n: unknown, def: number) =>
     Math.max(0, Math.min(1, Number(n ?? def) || 0));
 
+  const rawEst = Number(parsed.estimatedBudgetBRL ?? 0);
+
   return {
     discard: Boolean(parsed.discard),
     reason: String(parsed.reason || "Sem justificativa informada."),
@@ -206,6 +213,7 @@ Escreva "reason" em português claro e conciso (1 frase).`;
     confidence: clamp(parsed.confidence, 0),
     fitScore: parsed.discard ? 0 : clamp(parsed.fitScore, Number(parsed.confidence ?? 0.5)),
     roiScore: parsed.discard ? 0 : clamp(parsed.roiScore, 0.6),
+    estimatedBudgetBRL: !parsed.discard && Number.isFinite(rawEst) && rawEst > 0 ? Math.round(rawEst) : null,
     vibeCodable: Boolean(parsed.vibeCodable),
     isNicheProprietary: Boolean(parsed.isNicheProprietary),
   };

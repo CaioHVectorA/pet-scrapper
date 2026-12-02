@@ -3,6 +3,7 @@ import type {
   JobRecord,
   MatchedProfile,
 } from "../types.ts";
+import { parsePayToBRL } from "./scoring.ts";
 
 interface DiscardRule {
   pattern: RegExp;
@@ -55,6 +56,17 @@ const CHEAT_AND_ABUSE_RULES: DiscardRule[] = [
   {
     pattern: /\b(?:aimbot|wallhack|triggerbot|spinbot|mod\s*menu|game\s*cheat|cheat\s+(?:de|para)\s+jogos?|hack\s+para\s+(?:jogo|game|valorant|cs2|csgo|fortnite|lol|free\s*fire|roblox)|burlar\s+anti-?cheat|bypass\s+(?:vanguard|eac|battleye|anti-?cheat)|memory\s+injection\s+(?:game|cheat)|crackear|invas[ãa]o\s+de\s+conta|phishing)\b/i,
     reason: "Cheat de jogo, bypass de anti-cheat ou atividade ilícita (fora da política ética do coletivo).",
+  },
+];
+
+const NON_SCOPE_3D_AND_MECH_RULES: DiscardRule[] = [
+  {
+    pattern: /\b(?:3d\s+animation|anima[çc][ãa]o\s+3d|motion\s+graphics|\bvfx\b|rigging|character\s+model(?:ing|ling)|personagem\s+3d|escultura\s+3d|sculpting|3d\s+art|game\s+art|pixel[\s-]art|archviz|maquete\s+eletr[ôo]nica|render\s+(?:arquitet[ôo]nico|art[íi]stico|publicit[áa]rio|fotorrealista)|godot|unity\s*3d|unreal\s+engine|blender\s+animation)\b/i,
+    reason: "Animação 3D, arte/personagens, jogos 3D ou ArchViz (nosso 3D é apenas impressão 3D e gabinetes de engenharia).",
+  },
+  {
+    pattern: /\b(?:elementos\s+finitos|\bfea\b|\bcfd\b|ansys|solidworks\s+simulation|usinagem\s+cnc|torno\s+cnc|projeto\s+mec[âa]nico\s+de\s+m[áa]quina|engrenage(?:m|ns)|transmiss[ãa]o\s+mec[âa]nica|hidr[áa]ulica\s+industrial|pneum[áa]tica\s+industrial|fuselage|fuselagem|mecanismo\s+de\s+rel[óo]gio|watch\s+movement)\b/i,
+    reason: "Engenharia mecânica pesada/estrutural/FEA/CNC (fora do escopo de elétrica/eletrônica e impressão 3D).",
   },
 ];
 
@@ -178,47 +190,31 @@ const PROFILE_KEYWORDS: Record<
     "microcontroller",
   ],
   cad_3d: [
-    "modelagem 3d",
-    "3d modeling",
-    "3d modelling",
-    "3d design",
-    "3d cad",
-    "3d",
-    "cad",
-    "cad/cam",
-    "solidworks",
-    "fusion 360",
-    "fusion360",
-    "autocad",
-    "blender",
     "impressão 3d",
     "impressao 3d",
     "3d printing",
+    "3d printed",
     "stl",
     "step",
     "3mf",
-    "prototipagem 3d",
     "gabinete",
     "enclosure",
     "case",
-    "render",
-    "renderização",
-    "3d rendering",
-    "peça mecânica",
-    "peca mecanica",
-    "mechanical design",
-    "sketchup",
-    "inventor",
-    "freecad",
-    "cnc",
+    "suporte 3d",
+    "prototipagem 3d",
+    "fusion 360",
+    "fusion360",
+    "autocad",
+    "modelagem 3d",
+    "3d modeling",
+    "3d modelling",
+    "3d cad",
+    "cad",
   ],
 };
 
 export function extractBudgetNumeric(text: string): number | null {
-  const match = text.match(/R\$\s?([\d.]+)(?:,(\d{2}))?/i);
-  if (!match?.[1]) return null;
-  const normalized = Number(match[1].replace(/\./g, ""));
-  return Number.isFinite(normalized) && normalized > 0 ? normalized : null;
+  return parsePayToBRL(text);
 }
 
 function buildHardDiscard(
@@ -276,6 +272,7 @@ export function evaluateGuardrails(
     ...CREA_AND_COMPLIANCE_RULES,
     ...ACADEMIC_FRAUD_RULES,
     ...CHEAT_AND_ABUSE_RULES,
+    ...NON_SCOPE_3D_AND_MECH_RULES,
   ]) {
     if (rule.pattern.test(haystack)) {
       return buildHardDiscard(rule.reason, job, haystack, nowMs);
@@ -335,12 +332,10 @@ export function evaluateGuardrails(
   if (job.proposals_count > 60) confidence = Math.max(0.15, confidence - 0.12);
 
   let fitScore = totalHits === 0 ? 0.18 : Math.min(0.94, 0.45 + totalHits * 0.09);
-  if (
-    matchedHint === "iot_hardware" ||
-    matchedHint === "cad_3d" ||
-    matchedHint === "multi_squad"
-  ) {
+  if (matchedHint === "iot_hardware" || matchedHint === "multi_squad") {
     fitScore = Math.min(0.96, fitScore + 0.06);
+  } else if (matchedHint === "cad_3d") {
+    fitScore = Math.min(0.72, Math.max(0.35, fitScore - 0.1));
   }
   if (isObscureProprietary) {
     fitScore = Math.min(fitScore, 0.35);

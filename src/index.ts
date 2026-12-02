@@ -203,10 +203,35 @@ export function createApp(deps?: Partial<AppDependencies>) {
     })
     .post("/api/jobs/:id/analyze", async ({ params, body, set }) => {
       const id = Number(params.id);
-      const payload = (body || {}) as { forceStage2?: boolean };
+      const payload = (body || {}) as {
+        forceStage2?: boolean;
+        generateProposal?: boolean;
+      };
       try {
         const updated = await pipeline.analyzeSingleJob(id, {
           forceStage2: payload.forceStage2 !== false,
+          generateProposal: Boolean(payload.generateProposal),
+        });
+        if (!updated) {
+          set.status = 404;
+          return { error: "Vaga não encontrada" };
+        }
+        eventBus.emit("stats_updated", db.getStats());
+        return { ok: true, job: updated };
+      } catch (err) {
+        set.status = 500;
+        return {
+          ok: false,
+          error: err instanceof Error ? err.message : String(err),
+        };
+      }
+    })
+    .post("/api/jobs/:id/proposal", async ({ params, set }) => {
+      const id = Number(params.id);
+      try {
+        const updated = await pipeline.analyzeSingleJob(id, {
+          generateProposal: true,
+          forceStage2: false,
         });
         if (!updated) {
           set.status = 404;

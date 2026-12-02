@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { evaluateGuardrails } from "../src/ai/guardrails.ts";
 import { AiPipelineManager } from "../src/ai/pipeline.ts";
-import { computeRankingScore } from "../src/ai/scoring.ts";
+import { computeRankingScore, parsePayToBRL } from "../src/ai/scoring.ts";
 import { setRuntimeGeminiApiKey } from "../src/config.ts";
 import { createAppDatabase } from "../src/db/index.ts";
 import { createApp } from "../src/index.ts";
@@ -168,17 +168,39 @@ describe("Stage 0 Anti-CREA & Compliance Guardrails", () => {
     expect(valid.matchedHint).toBe("multi_squad");
     expect(valid.heuristicConfidence).toBeGreaterThanOrEqual(0.6);
 
-    const gameArt3D = evaluateGuardrails({
-      title: "3D Art e modelagem Blender para produto industrial",
-      description: "Renderização 3D e arquivo STEP/STL no Blender para protótipo.",
-      category: "Design 3D",
-      tags: ["Blender", "3D"],
+    const enclosure3D = evaluateGuardrails({
+      title: "Modelagem de gabinete 3D para ESP32 e impressão 3D em STL",
+      description: "Case protetor em Fusion 360 com arquivo STL/STEP para impressão 3D.",
+      category: "Impressão 3D",
+      tags: ["Fusion 360", "Impressão 3D", "STL"],
       published_at_ms: Date.now() - 15 * 60_000,
       proposals_count: 4,
       budget_text: "Aberto",
     });
-    expect(gameArt3D.hardDiscard).toBe(false);
-    expect(gameArt3D.matchedHint).toBe("cad_3d");
+    expect(enclosure3D.hardDiscard).toBe(false);
+    expect(enclosure3D.matchedHint).toBe("cad_3d");
+
+    const art3D = evaluateGuardrails({
+      title: "3D Art e animação 3D em Blender para jogo",
+      description: "Personagem 3D com rigging e renderização artística.",
+      category: "Design 3D",
+      tags: ["3D Art", "Blender"],
+      published_at_ms: Date.now() - 15 * 60_000,
+      proposals_count: 4,
+      budget_text: "Aberto",
+    });
+    expect(art3D.hardDiscard).toBe(true);
+
+    const heavyMech = evaluateGuardrails({
+      title: "Análise estrutural FEA no ANSYS e projeto de engrenagens CNC",
+      description: "Simulação de elementos finitos e usinagem CNC industrial.",
+      category: "Engenharia Mecânica",
+      tags: ["ANSYS", "FEA"],
+      published_at_ms: Date.now() - 15 * 60_000,
+      proposals_count: 2,
+      budget_text: "R$ 3.000",
+    });
+    expect(heavyMech.hardDiscard).toBe(true);
   });
 });
 
@@ -273,9 +295,20 @@ describe("Workana Drop & API Workflow", () => {
     const creaJob = db.getJobById(dropJson.jobIds[1]!);
 
     expect(validJob?.status).toBe("approved");
-    expect(validJob?.proposal_text).toContain("PET Elétrica UFF");
+    expect(validJob?.proposal_text).toBeNull();
     expect(creaJob?.status).toBe("discarded");
     expect(creaJob?.discard_source).toBe("guardrail");
+
+    // On-demand proposal generation endpoint
+    const genRes = await app.handle(
+      new Request(`http://localhost:3000/api/jobs/${validJob!.id}/proposal`, {
+        method: "POST",
+      }),
+    );
+    expect(genRes.status).toBe(200);
+    const genJson = (await genRes.json()) as { ok: boolean; job: { proposal_text: string } };
+    expect(genJson.ok).toBe(true);
+    expect(genJson.job.proposal_text).toContain("PET Elétrica UFF");
 
     // 3. Claim locking by member 1 succeeds; member 2 gets 409 conflict
     const claim1 = await app.handle(
@@ -449,9 +482,21 @@ describe("Workana Drop & API Workflow", () => {
     expect(dropJson.inserted).toBe(2);
 
     await pipeline.processPendingQueue();
-    const uw1 = db.getJobById(dropJson.jobIds[0]!);
-    expect(uw1?.status).toBe("approved");
-    expect(uw1?.proposal_text).toContain("We are the PET Elétrica UFF");
+    const uw1Before = db.getJobById(dropJson.jobIds[0]!);
+    expect(uw1Before?.status).toBe("approved");
+    expect(uw1Before?.proposal_text).toBeNull();
+
+    const uwGenRes = await app.handle(
+      new Request(`http://localhost:3000/api/jobs/${uw1Before!.id}/proposal`, {
+        method: "POST",
+      }),
+    );
+    const uwGenJson = (await uwGenRes.json()) as {
+      ok: boolean;
+      job: { proposal_text: string };
+    };
+    expect(uwGenJson.ok).toBe(true);
+    expect(uwGenJson.job.proposal_text).toContain("We are the PET Elétrica UFF");
 
     const userJsRes = await app.handle(
       new Request("http://localhost:3000/scripts/upwork-sync.user.js"),
@@ -566,6 +611,84 @@ describe("Workana Drop & API Workflow", () => {
     });
     expect(lowFit.exclusiveBonus).toBe(0);
     expect(lowFit.finalScore).toBeLessThan(60);
+
+    // Multi-currency pay parser & pay impact on score
+    expect(parsePayToBRL("R$ 2.500,00")).toBe(2500);
+    expect(parsePayToBRL("USD 500 - 1.000")).toBe(4350);
+    expect(parsePayToBRL("Menos de USD 50")).toBe(203);
+    expect(parsePayToBRL("₹600–1500 INR")).toBe(71);
+
+    const highPay = computeRankingScore({
+      platform: "99freelas",
+      matchedProfile: "fullstack",
+      rawFitScore: 0.85,
+      rawRoiScore: 0.75,
+      proposalsCount: 5,
+      interestedCount: 8,
+      publishedAtMs: now - 3_600_000,
+      isExclusive: false,
+      clientRating: 5.0,
+      budgetText: "R$ 4.000",
+      nowMs: now,
+    });
+    const lowPay = computeRankingScore({
+      platform: "99freelas",
+      matchedProfile: "fullstack",
+      rawFitScore: 0.85,
+      rawRoiScore: 0.75,
+      proposalsCount: 5,
+      interestedCount: 8,
+      publishedAtMs: now - 3_600_000,
+      isExclusive: false,
+      clientRating: 5.0,
+      budgetText: "R$ 100",
+      nowMs: now,
+    });
+    expect(highPay.payScore).toBeGreaterThan(lowPay.payScore);
+    expect(highPay.finalScore).toBeGreaterThan(lowPay.finalScore);
+
+    // Lower priority of standalone 3D printing vs Engineering & Dev at equal fit/age/pay
+    const engScore = computeRankingScore({
+      platform: "99freelas",
+      matchedProfile: "iot_hardware",
+      rawFitScore: 0.75,
+      rawRoiScore: 0.7,
+      proposalsCount: 4,
+      interestedCount: 6,
+      publishedAtMs: now - 3_600_000,
+      isExclusive: false,
+      clientRating: null,
+      budgetText: "R$ 1.000",
+      nowMs: now,
+    });
+    const devScore = computeRankingScore({
+      platform: "99freelas",
+      matchedProfile: "fullstack",
+      rawFitScore: 0.75,
+      rawRoiScore: 0.7,
+      proposalsCount: 4,
+      interestedCount: 6,
+      publishedAtMs: now - 3_600_000,
+      isExclusive: false,
+      clientRating: null,
+      budgetText: "R$ 1.000",
+      nowMs: now,
+    });
+    const cad3dScore = computeRankingScore({
+      platform: "99freelas",
+      matchedProfile: "cad_3d",
+      rawFitScore: 0.75,
+      rawRoiScore: 0.7,
+      proposalsCount: 4,
+      interestedCount: 6,
+      publishedAtMs: now - 3_600_000,
+      isExclusive: false,
+      clientRating: null,
+      budgetText: "R$ 1.000",
+      nowMs: now,
+    });
+    expect(engScore.finalScore).toBeGreaterThan(devScore.finalScore);
+    expect(devScore.finalScore).toBeGreaterThan(cad3dScore.finalScore);
 
     // Cheat/hack hard discard
     const cheatEval = evaluateGuardrails({

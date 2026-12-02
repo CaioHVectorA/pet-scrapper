@@ -35,11 +35,12 @@ export class AiPipelineManager {
 
   async analyzeSingleJob(
     jobId: number,
-    options: { forceStage2?: boolean } = {},
+    options: { generateProposal?: boolean; forceStage2?: boolean } = {},
   ): Promise<JobRecord | null> {
     const job = this.db.getJobById(jobId);
     if (!job) return null;
 
+    const wantProposal = Boolean(options.generateProposal);
     const settings = this.db.getRuntimeSettings();
     const guardrails = evaluateGuardrails(job);
 
@@ -60,6 +61,14 @@ export class AiPipelineManager {
         questions: [],
         suggested_squad: [],
         ai_mode: "heuristic_fallback",
+        rank_score: 0,
+        fit_score: 0,
+        competition_score: 0,
+        recency_score: 0,
+        pay_score: 0,
+        roi_score: 0,
+        detected_pay_brl: null,
+        score_breakdown: null,
       });
       if (updated) eventBus.emit("job_updated", updated);
       return updated;
@@ -71,6 +80,7 @@ export class AiPipelineManager {
       // Deterministic local heuristic fallback so UI works immediately without API key
       const shouldApprove =
         options.forceStage2 ||
+        wantProposal ||
         (guardrails.matchedHint !== "none" &&
           guardrails.heuristicConfidence >= settings.minConfidence);
 
@@ -97,22 +107,28 @@ export class AiPipelineManager {
           fit_score: guardrails.heuristicFitScore,
           competition_score: 0,
           recency_score: 0,
+          pay_score: 0,
           roi_score: 0,
+          detected_pay_brl: guardrails.extractedBudgetBRL,
           score_breakdown: null,
         });
         if (updated) eventBus.emit("job_updated", updated);
         return updated;
       }
 
-      const preview = buildHeuristicProposalPreview(
-        job,
-        guardrails,
-        settings.collectiveName,
-      );
       const matchedProfile =
         guardrails.matchedHint === "none"
           ? "fullstack"
           : guardrails.matchedHint;
+
+      const preview = wantProposal
+        ? buildHeuristicProposalPreview(
+            job,
+            guardrails,
+            settings.collectiveName,
+          )
+        : null;
+
       const breakdown = computeRankingScore({
         platform: job.platform,
         matchedProfile,
@@ -123,28 +139,39 @@ export class AiPipelineManager {
         publishedAtMs: job.published_at_ms,
         isExclusive: job.is_exclusive,
         clientRating: job.client_rating,
+        budgetText: job.budget_text,
+        description: job.description,
+        aiEstimatedBudgetBRL: guardrails.extractedBudgetBRL,
       });
 
       const updated = this.db.updateJobAnalysis(job.id, {
-        status: "approved",
+        status: job.status === "locked_by_user" || job.status === "sent" ? job.status : "approved",
         discard_flag: false,
         discard_reason: null,
         discard_source: null,
         matched_profile: matchedProfile,
         confidence: guardrails.heuristicConfidence,
-        proposal_text: preview.proposalText,
-        estimated_min_brl: preview.estimatedMinBRL,
-        estimated_max_brl: preview.estimatedMaxBRL,
-        estimated_days: preview.estimatedDays,
-        technical_hook: preview.technicalHook,
-        questions: preview.clarifyingQuestions,
-        suggested_squad: preview.suggestedSquad,
+        proposal_text: preview ? preview.proposalText : null,
+        estimated_min_brl: preview
+          ? preview.estimatedMinBRL
+          : breakdown.detectedPayBRL,
+        estimated_max_brl: preview
+          ? preview.estimatedMaxBRL
+          : breakdown.detectedPayBRL,
+        estimated_days: preview ? preview.estimatedDays : null,
+        technical_hook: preview
+          ? preview.technicalHook
+          : `Triagem local (${guardrails.detectedKeywords.slice(0, 4).join(", ") || matchedProfile})`,
+        questions: preview ? preview.clarifyingQuestions : [],
+        suggested_squad: preview ? preview.suggestedSquad : [],
         ai_mode: "heuristic_fallback",
         rank_score: breakdown.finalScore,
         fit_score: breakdown.fitScore,
         competition_score: breakdown.competitionScore,
         recency_score: breakdown.recencyScore,
+        pay_score: breakdown.payScore,
         roi_score: breakdown.roiScore,
+        detected_pay_brl: breakdown.detectedPayBRL,
         score_breakdown: {
           ...breakdown,
           rawFitScore: guardrails.heuristicFitScore,
@@ -161,30 +188,54 @@ export class AiPipelineManager {
       return updated;
     }
 
-    // Gemini Stage 1 (using ultra-fast flash-lite tier)
-    let stage1 = await runStage1WithGemini(
-      job,
-      guardrails,
-      settings.geminiStage1Model || settings.geminiModel,
-    );
+    // Reuse Stage 1 when user asks for on-demand proposal on an already Gemini-classified approved job
+    let stage1 =
+      wantProposal &&
+      !options.forceStage2 &&
+      job.ai_mode === "gemini" &&
+      !job.discard_flag &&
+      job.matched_profile !== "none"
+        ? {
+            discard: false,
+            reason: job.technical_hook || "Vaga já validada no Estágio 1.",
+            matchedProfile: job.matched_profile,
+            confidence: job.confidence,
+            fitScore:
+              (job.score_breakdown as { rawFitScore?: number } | null)
+                ?.rawFitScore ?? job.fit_score,
+            roiScore:
+              (job.score_breakdown as { rawRoiScore?: number } | null)
+                ?.rawRoiScore ?? job.roi_score,
+            estimatedBudgetBRL: job.detected_pay_brl,
+            vibeCodable: true,
+            isNicheProprietary: false,
+          }
+        : await runStage1WithGemini(
+            job,
+            guardrails,
+            settings.geminiStage1Model || settings.geminiModel,
+          );
 
-    if (options.forceStage2 && stage1.discard) {
-      // User forced Sniper copy generation from the Web Panel despite Stage 1 score
+    if ((options.forceStage2 || wantProposal) && stage1.discard) {
       const forcedProfile: MatchedProfile =
         guardrails.matchedHint !== "none" ? guardrails.matchedHint : "fullstack";
       stage1 = {
         discard: false,
-        reason: `Reanálise forçada pelo usuário (original: ${stage1.reason})`,
+        reason: `Geração manual solicitada (original: ${stage1.reason})`,
         matchedProfile: forcedProfile,
         confidence: Math.max(stage1.confidence, settings.minConfidence),
         fitScore: Math.max(stage1.fitScore, 0.65),
         roiScore: Math.max(stage1.roiScore, 0.6),
+        estimatedBudgetBRL: stage1.estimatedBudgetBRL,
         vibeCodable: stage1.vibeCodable,
         isNicheProprietary: stage1.isNicheProprietary,
       };
     }
 
-    if (stage1.discard || (!options.forceStage2 && stage1.confidence < settings.minConfidence)) {
+    if (
+      stage1.discard ||
+      (!options.forceStage2 && !wantProposal && stage1.confidence < settings.minConfidence)
+    ) {
       const reason = stage1.discard
         ? stage1.reason
         : `Confiança ${Math.round(stage1.confidence * 100)}% abaixo do mínimo (${Math.round(settings.minConfidence * 100)}%): ${stage1.reason}`;
@@ -208,14 +259,75 @@ export class AiPipelineManager {
         fit_score: 0,
         competition_score: 0,
         recency_score: 0,
+        pay_score: 0,
         roi_score: 0,
+        detected_pay_brl: null,
         score_breakdown: null,
       });
       if (updated) eventBus.emit("job_updated", updated);
       return updated;
     }
 
-    // Gemini Stage 2: Sniper Copywriter
+    const effectiveRawFit = stage1.isNicheProprietary
+      ? Math.min(stage1.fitScore, 0.35)
+      : stage1.fitScore;
+
+    // Stage 2 ONLY runs on demand when wantProposal === true
+    if (!wantProposal) {
+      const breakdown = computeRankingScore({
+        platform: job.platform,
+        matchedProfile: stage1.matchedProfile,
+        rawFitScore: effectiveRawFit,
+        rawRoiScore: stage1.roiScore,
+        proposalsCount: job.proposals_count,
+        interestedCount: job.interested_count,
+        publishedAtMs: job.published_at_ms,
+        isExclusive: job.is_exclusive,
+        clientRating: job.client_rating,
+        budgetText: job.budget_text,
+        description: job.description,
+        aiEstimatedBudgetBRL: stage1.estimatedBudgetBRL,
+      });
+
+      const updated = this.db.updateJobAnalysis(job.id, {
+        status: job.status === "locked_by_user" || job.status === "sent" ? job.status : "approved",
+        discard_flag: false,
+        discard_reason: null,
+        discard_source: null,
+        matched_profile: stage1.matchedProfile,
+        confidence: stage1.confidence,
+        proposal_text: null,
+        estimated_min_brl: breakdown.detectedPayBRL,
+        estimated_max_brl: breakdown.detectedPayBRL,
+        estimated_days: null,
+        technical_hook: stage1.reason,
+        questions: [],
+        suggested_squad: [],
+        ai_mode: "gemini",
+        rank_score: breakdown.finalScore,
+        fit_score: breakdown.fitScore,
+        competition_score: breakdown.competitionScore,
+        recency_score: breakdown.recencyScore,
+        pay_score: breakdown.payScore,
+        roi_score: breakdown.roiScore,
+        detected_pay_brl: breakdown.detectedPayBRL,
+        score_breakdown: {
+          ...breakdown,
+          rawFitScore: effectiveRawFit,
+          rawRoiScore: stage1.roiScore,
+        },
+      });
+
+      if (updated) {
+        eventBus.emit("job_updated", updated);
+        if (this.hooks.onJobApproved && !updated.discord_message_id) {
+          await this.hooks.onJobApproved(updated).catch(() => {});
+        }
+      }
+      return updated;
+    }
+
+    // Gemini Stage 2: On-Demand Sniper Copywriter
     const stage2 = await runStage2WithGemini(
       job,
       guardrails,
@@ -223,10 +335,9 @@ export class AiPipelineManager {
       settings.geminiModel,
     );
 
-    const effectiveRawFit = stage1.isNicheProprietary
-      ? Math.min(stage1.fitScore, 0.35)
-      : stage1.fitScore;
-
+    const stage2MidPay = Math.round(
+      (stage2.estimatedMinBRL + stage2.estimatedMaxBRL) / 2,
+    );
     const breakdown = computeRankingScore({
       platform: job.platform,
       matchedProfile: stage1.matchedProfile,
@@ -237,10 +348,13 @@ export class AiPipelineManager {
       publishedAtMs: job.published_at_ms,
       isExclusive: job.is_exclusive,
       clientRating: job.client_rating,
+      budgetText: job.budget_text,
+      description: job.description,
+      aiEstimatedBudgetBRL: stage1.estimatedBudgetBRL ?? stage2MidPay,
     });
 
     const updated = this.db.updateJobAnalysis(job.id, {
-      status: "approved",
+      status: job.status === "locked_by_user" || job.status === "sent" ? job.status : "approved",
       discard_flag: false,
       discard_reason: null,
       discard_source: null,
@@ -258,7 +372,9 @@ export class AiPipelineManager {
       fit_score: breakdown.fitScore,
       competition_score: breakdown.competitionScore,
       recency_score: breakdown.recencyScore,
+      pay_score: breakdown.payScore,
       roi_score: breakdown.roiScore,
+      detected_pay_brl: breakdown.detectedPayBRL,
       score_breakdown: {
         ...breakdown,
         rawFitScore: effectiveRawFit,
@@ -296,13 +412,13 @@ export class AiPipelineManager {
 
         for (const job of pending) {
           try {
-            await this.analyzeSingleJob(job.id);
+            await this.analyzeSingleJob(job.id, { generateProposal: false });
             processed++;
           } catch (err) {
             console.error(`[AI Pipeline] Falha ao processar vaga #${job.id}:`, err);
           }
           if (getGeminiApiKey()) {
-            await sleep(1400);
+            await sleep(900);
           }
         }
       } while (this.rerunRequested);

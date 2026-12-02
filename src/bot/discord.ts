@@ -52,10 +52,10 @@ function buildJobEmbed(job: JobRecord): EmbedBuilder {
         `**Resumo da Vaga:**`,
         job.description.slice(0, 500) + (job.description.length > 500 ? "..." : ""),
         "",
-        `**Proposta Sniper Sugerida:**`,
-        "```",
-        (job.proposal_text || "").slice(0, 900),
-        "```",
+        `**Proposta Sniper:**`,
+        job.proposal_text
+          ? `\`\`\`\n${job.proposal_text.slice(0, 900)}\n\`\`\``
+          : "_Proposta em branco (sob demanda) — gere no painel quando houver interesse._",
       ]
         .join("\n")
         .slice(0, 4000),
@@ -63,7 +63,7 @@ function buildJobEmbed(job: JobRecord): EmbedBuilder {
     .addFields(
       {
         name: "Score Sniper",
-        value: `**${Math.round(job.rank_score)}/100** (Fit ${Math.round(job.fit_score * 100)}% • Disp ${Math.round(job.competition_score * 100)}% • Rec ${Math.round(job.recency_score * 100)}%)`,
+        value: `**${Math.round(job.rank_score)}/100** (Fit ${Math.round(job.fit_score * 100)}% • Disp ${Math.round(job.competition_score * 100)}% • Rec ${Math.round(job.recency_score * 100)}% • Paga ${Math.round(job.pay_score * 100)}%)`,
         inline: false,
       },
       { name: "Perfil", value: profileLabel, inline: true },

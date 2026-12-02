@@ -2,7 +2,7 @@ const PROFILE_LABELS = {
   fullstack: "Full-Stack & Mobile",
   ai_automation: "IA & Automação",
   iot_hardware: "Hardware & IoT",
-  cad_3d: "Modelagem 3D & CAD",
+  cad_3d: "Impressão 3D & Gabinetes",
   multi_squad: "Multi-Squad",
   none: "Sem perfil",
 };
@@ -180,17 +180,22 @@ function renderScoreBreakdown(job) {
   const fit = Math.round((job.fit_score || 0) * 100);
   const comp = Math.round((job.competition_score || 0) * 100);
   const rec = Math.round((job.recency_score || 0) * 100);
+  const pay = Math.round((job.pay_score || 0) * 100);
   const roi = Math.round((job.roi_score || 0) * 100);
+  const payLabel = job.detected_pay_brl
+    ? `~R$ ${job.detected_pay_brl}`
+    : "n/d";
   const bonus =
     job.score_breakdown && job.score_breakdown.exclusiveBonus > 0
       ? `<span>• <strong>+${job.score_breakdown.exclusiveBonus}</strong> Exclusivo Pro</span>`
       : "";
   return `
     <div class="score-breakdown-bar">
-      <span>Fit <strong>${fit}%</strong> (30%)</span>
-      <span>• Disputa <strong>${comp}%</strong> (30%)</span>
-      <span>• Recência <strong>${rec}%</strong> (25%)</span>
-      <span>• ROI <strong>${roi}%</strong> (15%)</span>
+      <span>Fit <strong>${fit}%</strong> (28%)</span>
+      <span>• Disputa <strong>${comp}%</strong> (25%)</span>
+      <span>• Recência <strong>${rec}%</strong> (20%)</span>
+      <span>• Paga <strong>${payLabel}</strong> (${pay}% • 17%)</span>
+      <span>• ROI <strong>${roi}%</strong> (10%)</span>
       ${bonus}
     </div>
   `;
@@ -220,9 +225,11 @@ function renderJobs() {
           : "";
 
       const budgetSummary =
-        job.estimated_min_brl && job.estimated_max_brl
-          ? `Sugerido: R$ ${job.estimated_min_brl}–${job.estimated_max_brl} • ${job.estimated_days || "?"}d`
-          : `Orçamento: ${escapeHtml(job.budget_text || "Aberto")}`;
+        job.estimated_min_brl && job.estimated_max_brl && job.estimated_min_brl !== job.estimated_max_brl
+          ? `Sugerido: R$ ${job.estimated_min_brl}–${job.estimated_max_brl}${job.estimated_days ? ` • ${job.estimated_days}d` : ""}`
+          : job.detected_pay_brl
+            ? `Pagamento est.: ~R$ ${job.detected_pay_brl} (${escapeHtml(job.budget_text || "Aberto")})`
+            : `Orçamento: ${escapeHtml(job.budget_text || "Aberto")}`;
 
       const tagsHtml = (job.tags || [])
         .slice(0, 6)
@@ -249,6 +256,7 @@ function renderJobs() {
             </div>`
           : "";
 
+      const hasProposal = Boolean(job.proposal_text && job.proposal_text.trim().length > 0);
       const breakdownBar = renderScoreBreakdown(job);
       const targetLink = escapeHtml(job.bid_url || job.url);
 
@@ -285,7 +293,7 @@ function renderJobs() {
 
           ${
             job.status !== "discarded"
-              ? `<textarea class="proposal-editor" data-proposal-for="${job.id}" placeholder="Proposta Sniper gerada aparecerá aqui...">${escapeHtml(job.proposal_text || "")}</textarea>`
+              ? `<textarea class="proposal-editor" data-proposal-for="${job.id}" placeholder="Proposta em branco — clique em 'Gerar Proposta IA' quando se interessar por esta vaga...">${escapeHtml(job.proposal_text || "")}</textarea>`
               : ""
           }
 
@@ -293,11 +301,14 @@ function renderJobs() {
             <div class="action-group">
               ${
                 job.status !== "discarded"
-                  ? `<button type="button" class="btn btn-success btn-sm" data-action="claim" data-id="${job.id}">Assumir &amp; Copiar</button>`
+                  ? hasProposal
+                    ? `<button type="button" class="btn btn-success btn-sm" data-action="claim" data-id="${job.id}">Assumir &amp; Copiar</button>
+                       <button type="button" class="btn btn-ghost btn-sm" data-action="generate-proposal" data-id="${job.id}">Regenerar Proposta</button>`
+                    : `<button type="button" class="btn btn-primary btn-sm" data-action="generate-proposal" data-id="${job.id}">Gerar Proposta IA</button>
+                       <button type="button" class="btn btn-secondary btn-sm" data-action="claim" data-id="${job.id}">Assumir</button>`
                   : `<button type="button" class="btn btn-secondary btn-sm" data-action="restore" data-id="${job.id}">Restaurar</button>`
               }
               <a class="btn btn-secondary btn-sm" href="${targetLink}" target="_blank" rel="noopener">Abrir Vaga ↗</a>
-              <button type="button" class="btn btn-ghost btn-sm" data-action="analyze" data-id="${job.id}">Regenerar IA</button>
               <button type="button" class="btn btn-ghost btn-sm" data-action="copy-json" data-id="${job.id}">Copiar JSON</button>
             </div>
             <div class="action-group">
@@ -427,7 +438,9 @@ els.jobsContainer.addEventListener("click", async (e) => {
         await navigator.clipboard.writeText(proposalText).catch(() => {});
       }
       showToast(
-        `Vaga #${id} assumida por ${res.job.locked_by} e proposta copiada!`,
+        proposalText && proposalText.trim()
+          ? `Vaga #${id} assumida por ${res.job.locked_by} e proposta copiada!`
+          : `Vaga #${id} assumida por ${res.job.locked_by}!`,
       );
     } else if (action === "discard") {
       await apiJson(`/api/jobs/${id}/status`, {
@@ -450,10 +463,19 @@ els.jobsContainer.addEventListener("click", async (e) => {
         body: JSON.stringify({ status: "approved" }),
       });
       showToast(`Vaga #${id} restaurada para Aprovadas.`);
+    } else if (action === "generate-proposal") {
+      const origLabel = btn.textContent;
+      btn.textContent = "Gerando via Gemini...";
+      try {
+        await apiJson(`/api/jobs/${id}/proposal`, { method: "POST" });
+        showToast(`Proposta Sniper gerada para a vaga #${id}!`);
+      } finally {
+        btn.textContent = origLabel;
+      }
     } else if (action === "analyze") {
       await apiJson(`/api/jobs/${id}/analyze`, {
         method: "POST",
-        body: JSON.stringify({ forceStage2: true }),
+        body: JSON.stringify({ forceStage2: true, generateProposal: true }),
       });
       showToast(`Vaga #${id} reprocessada pela IA!`);
     } else if (action === "copy-json") {
@@ -466,6 +488,8 @@ els.jobsContainer.addEventListener("click", async (e) => {
           url: targetJob.bid_url || targetJob.url,
           matched_profile: targetJob.matched_profile,
           rank_score: targetJob.rank_score,
+          pay_score: targetJob.pay_score,
+          detected_pay_brl: targetJob.detected_pay_brl,
           score_breakdown: targetJob.score_breakdown,
           estimated_min_brl: targetJob.estimated_min_brl,
           estimated_max_brl: targetJob.estimated_max_brl,

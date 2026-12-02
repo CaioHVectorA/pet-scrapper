@@ -53,7 +53,9 @@ interface RawJobRow {
   fit_score: number;
   competition_score: number;
   recency_score: number;
+  pay_score: number;
   roi_score: number;
+  detected_pay_brl: number | null;
   score_breakdown_json: string;
   locked_by: string | null;
   locked_at: string | null;
@@ -121,7 +123,9 @@ function mapJobRow(row: RawJobRow): JobRecord {
     fit_score: Number(row.fit_score || 0),
     competition_score: Number(row.competition_score || 0),
     recency_score: Number(row.recency_score || 0),
+    pay_score: Number(row.pay_score || 0),
     roi_score: Number(row.roi_score || 0),
+    detected_pay_brl: row.detected_pay_brl ?? null,
     score_breakdown: safeParseBreakdown(row.score_breakdown_json),
     locked_by: row.locked_by,
     locked_at: row.locked_at,
@@ -176,7 +180,9 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
       fit_score REAL NOT NULL DEFAULT 0,
       competition_score REAL NOT NULL DEFAULT 0,
       recency_score REAL NOT NULL DEFAULT 0,
+      pay_score REAL NOT NULL DEFAULT 0,
       roi_score REAL NOT NULL DEFAULT 0,
+      detected_pay_brl INTEGER,
       score_breakdown_json TEXT NOT NULL DEFAULT '{}',
       locked_by TEXT,
       locked_at TEXT,
@@ -219,7 +225,9 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
     ["fit_score", "ALTER TABLE jobs ADD COLUMN fit_score REAL NOT NULL DEFAULT 0"],
     ["competition_score", "ALTER TABLE jobs ADD COLUMN competition_score REAL NOT NULL DEFAULT 0"],
     ["recency_score", "ALTER TABLE jobs ADD COLUMN recency_score REAL NOT NULL DEFAULT 0"],
+    ["pay_score", "ALTER TABLE jobs ADD COLUMN pay_score REAL NOT NULL DEFAULT 0"],
     ["roi_score", "ALTER TABLE jobs ADD COLUMN roi_score REAL NOT NULL DEFAULT 0"],
+    ["detected_pay_brl", "ALTER TABLE jobs ADD COLUMN detected_pay_brl INTEGER"],
     ["score_breakdown_json", "ALTER TABLE jobs ADD COLUMN score_breakdown_json TEXT NOT NULL DEFAULT '{}'"],
   ];
   for (const [col, sql] of migrations) {
@@ -365,6 +373,13 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
           ? 0.8
           : 0.68;
 
+    const fallbackAiPay =
+      row.detected_pay_brl ??
+      (prev?.paySource === "ai_estimate" ? prev.detectedPayBRL : null) ??
+      (row.estimated_min_brl && row.estimated_max_brl
+        ? Math.round((row.estimated_min_brl + row.estimated_max_brl) / 2)
+        : row.estimated_min_brl ?? null);
+
     const breakdown = computeRankingScore({
       platform: row.platform,
       matchedProfile: row.matched_profile,
@@ -375,6 +390,9 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
       publishedAtMs: row.published_at_ms,
       isExclusive: Boolean(row.is_exclusive),
       clientRating: row.client_rating,
+      budgetText: row.budget_text,
+      description: row.description,
+      aiEstimatedBudgetBRL: fallbackAiPay,
       nowMs,
     });
 
@@ -386,7 +404,9 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
         fit_score = ?,
         competition_score = ?,
         recency_score = ?,
+        pay_score = ?,
         roi_score = ?,
+        detected_pay_brl = ?,
         score_breakdown_json = ?,
         updated_at = datetime('now')
        WHERE id = ?`,
@@ -395,7 +415,9 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
       breakdown.fitScore,
       breakdown.competitionScore,
       breakdown.recencyScore,
+      breakdown.payScore,
       breakdown.roiScore,
+      breakdown.detectedPayBRL,
       JSON.stringify(storedBreakdown),
       id,
     );
@@ -436,7 +458,9 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
       fit_score?: number;
       competition_score?: number;
       recency_score?: number;
+      pay_score?: number;
       roi_score?: number;
+      detected_pay_brl?: number | null;
       score_breakdown?: (ScoreBreakdown & { rawFitScore?: number; rawRoiScore?: number }) | null;
     },
   ): JobRecord | null {
@@ -460,7 +484,9 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
         fit_score = ?,
         competition_score = ?,
         recency_score = ?,
+        pay_score = ?,
         roi_score = ?,
+        detected_pay_brl = ?,
         score_breakdown_json = ?,
         updated_at = datetime('now')
        WHERE id = ?`,
@@ -483,7 +509,9 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
       payload.fit_score ?? 0,
       payload.competition_score ?? 0,
       payload.recency_score ?? 0,
+      payload.pay_score ?? 0,
       payload.roi_score ?? 0,
+      payload.detected_pay_brl ?? null,
       JSON.stringify(payload.score_breakdown ?? {}),
       id,
     );
@@ -848,7 +876,7 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
 
   const zeroRanked = db
     .query<{ cnt: number }, []>(
-      "SELECT COUNT(*) as cnt FROM jobs WHERE status NOT IN ('discarded', 'pending_ai') AND rank_score = 0",
+      "SELECT COUNT(*) as cnt FROM jobs WHERE status NOT IN ('discarded', 'pending_ai') AND (rank_score = 0 OR pay_score = 0)",
     )
     .get();
   if ((zeroRanked?.cnt ?? 0) > 0) {

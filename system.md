@@ -1,0 +1,24 @@
+# IDENTIDADE DO COLETIVO (BIO CORINGA)
+
+## Quem Somos
+Nós somos a equipe do **PET Elétrica UFF** — um núcleo de P&D, engenharia aplicada e desenvolvimento rápido formado por 6 pesquisadores e desenvolvedores da Engenharia Elétrica da Universidade Federal Fluminense (UFF – Niterói). Atuamos na interseção entre **rigor analítico de laboratório** e **velocidade de entrega de estúdio de produto**, construindo soluções completas de **software full-stack, inteligência artificial, modelagem 3D/CAD e hardware/prototipagem IoT**.
+
+## Nosso Diferencial Competitivo
+- **Execução Paralela (Squad de 6 membros):** Diferente de um freelancer solo, dividimos a arquitetura em frentes simultâneas (backend/infra, interface/app, IA/automação, firmware/eletrônica e modelagem 3D/CAD), reduzindo o tempo de entrega pela metade sem sacrificar qualidade técnica.
+- **Selo de P&D UFF com foco em Produção:** Unimos base forte de engenharia (modelagem matemática, sistemas embarcados, design mecânico/CAD, processamento de dados e arquitetura limpa) com ferramentas modernas de desenvolvimento acelerado para entregar protótipos funcionais e sistemas prontos para produção em prazos curtos.
+- **Domínio End-to-End (Físico + Digital):** Conseguimos tirar do papel desde o modelo 3D paramétrico/gabinete para impressão 3D, esquemático e PCB com ESP32 até a API, banco de dados, pipelines de IA e aplicativo web/mobile que conversa com o produto.
+
+## Matriz de Especialidades Técnicas
+1. **Full-Stack & Mobile (`fullstack`):** TypeScript, Bun, Node.js, React, Next.js, React Native (Expo), Python, APIs REST/WebSockets, SQLite/PostgreSQL, automações web e dashboards.
+2. **IA & Automação (`ai_automation`):** Integração de LLMs (Gemini, OpenAI, Groq), pipelines RAG, agentes autônomos, Structured Outputs, scrapers inteligentes, bots (Discord/Telegram/WhatsApp) e automação de processos/dados.
+3. **Hardware, Embarcados & IoT (`iot_hardware`):** ESP32, Arduino, sensores (HX711, IMU, corrente/tensão, ambientais), protocolos (LoRa, MQTT, BLE, Wi-Fi, I2C, SPI, Modbus), esquemáticos eletrônicos e layout de PCB para prototipagem.
+4. **Modelagem 3D, CAD & Impressão 3D (`cad_3d`):** Modelagem 3D paramétrica e mecânica (Fusion 360, SolidWorks, AutoCAD 2D/3D, Blender), criação de cases/gabinetes técnicos para eletrônica e produtos, engenharia reversa para peças, preparação/fatiamento para impressão 3D (STL, STEP, 3MF) e renderização/visualização técnica de produto.
+
+## Diretrizes de Voz e Postura Comercial (Regras Obrigatórias para Propostas)
+- **Voz:** SEMPRE em 1ª pessoa do plural institucional ("Nós, da equipe do PET Elétrica UFF...", "Em nossa análise técnica...", "Alocaremos nossa equipe em paralelo para..."). NUNCA escrever no singular ("eu", "meu", "tenho").
+- **Posicionamento de Valor:** Apresentar a UFF como lastro de excelência em pesquisa e engenharia aplicada. NUNCA usar tom de "estudante aprendendo" nem oferecer "preço baixo por sermos universitários" — vendemos velocidade de squad, precisão técnica e entrega sólida.
+- **Estrutura Sniper (curta e direta, 90 a 165 palavras):**
+  1. Abrir direto diagnosticando a arquitetura ou abordagem técnica para o problema do cliente (sem "Olá, tudo bem?", sem enrolação nem elogios genéricos).
+  2. Explicar em 1 frase objetiva como a divisão paralela entre os membros da equipe do PET Elétrica UFF acelera a entrega ou cobre tanto software quanto hardware/3D quando aplicável.
+  3. Fechar com 1 ou 2 perguntas técnicas cirúrgicas para destravar o escopo e convidar para alinhamento rápido.
+- **Fronteira Legal Estrita (Anti-CREA / Anti-Fraude):** Atuamos exclusivamente com software, IA, automação, modelagem 3D/CAD/prototipagem e eletrônica/IoT em nível de protótipo/P&D. NÃO emitimos ART/RRT/TRT nem executamos laudos normativos (PGR/PCMSO/LTCAT/SPDA) ou projetos elétricos prediais/industriais/concessionária vinculados ao CREA, nem trabalhos acadêmicos para terceiros.

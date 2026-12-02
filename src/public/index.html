@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light dark" />
+  <title>PET Elétrica UFF • 99-scrapper v2</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand-block">
+        <div class="brand-badge">PET</div>
+        <div>
+          <h1 class="brand-title">PET Elétrica UFF <span class="version-pill">v2 Sniper</span></h1>
+          <p class="brand-subtitle">Central de Triagem Anti-CREA, Scraping &amp; Propostas IA</p>
+        </div>
+      </div>
+
+      <div class="status-cluster">
+        <span id="sseBadge" class="status-pill is-warn">Conectando SSE...</span>
+        <span id="aiBadge" class="status-pill">IA: verificando...</span>
+        <span id="discordBadge" class="status-pill">Discord: off</span>
+      </div>
+
+      <div class="operator-controls">
+        <label class="operator-field">
+          <span>Operador:</span>
+          <input id="operatorName" type="text" maxlength="32" placeholder="Seu nome (ex.: Caio)" />
+        </label>
+        <button id="btnScrapeNow" type="button" class="btn btn-primary">Raspar 99 + Freelancer</button>
+        <button id="btnReprocessAi" type="button" class="btn btn-secondary">Processar Fila IA</button>
+        <button id="btnOpenWorkana" type="button" class="btn btn-secondary">Drops &amp; Scripts</button>
+        <button id="btnOpenSettings" type="button" class="btn btn-ghost">Config &amp; Bio</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid" aria-label="Resumo operacional">
+      <article class="kpi-card kpi-approved">
+        <span class="kpi-label">Aprovadas (Prontas)</span>
+        <strong id="kpiApproved" class="kpi-value">0</strong>
+      </article>
+      <article class="kpi-card kpi-locked">
+        <span class="kpi-label">Assumidas pelo Time</span>
+        <strong id="kpiLocked" class="kpi-value">0</strong>
+      </article>
+      <article class="kpi-card kpi-sent">
+        <span class="kpi-label">Enviadas</span>
+        <strong id="kpiSent" class="kpi-value">0</strong>
+      </article>
+      <article class="kpi-card kpi-discarded">
+        <span class="kpi-label">Descartadas (CREA / Filtro)</span>
+        <strong id="kpiDiscarded" class="kpi-value">0</strong>
+      </article>
+      <article class="kpi-card">
+        <span class="kpi-label">Total no Banco</span>
+        <strong id="kpiTotal" class="kpi-value">0</strong>
+      </article>
+    </section>
+
+    <section class="toolbar" aria-label="Filtros e abas">
+      <div id="statusTablist" class="tablist" role="tablist" aria-label="Filtrar vagas por status">
+        <button type="button" role="tab" class="tab-btn" data-status="approved" aria-selected="true">Aprovadas</button>
+        <button type="button" role="tab" class="tab-btn" data-status="locked_by_user" aria-selected="false">Assumidas</button>
+        <button type="button" role="tab" class="tab-btn" data-status="sent" aria-selected="false">Enviadas</button>
+        <button type="button" role="tab" class="tab-btn" data-status="pending_ai" aria-selected="false">Fila IA</button>
+        <button type="button" role="tab" class="tab-btn" data-status="discarded" aria-selected="false">Descartadas</button>
+        <button type="button" role="tab" class="tab-btn" data-status="all" aria-selected="false">Todas</button>
+      </div>
+
+      <div class="filter-inputs">
+        <select id="filterProfile" aria-label="Filtrar por perfil técnico">
+          <option value="all">Todas as frentes</option>
+          <option value="fullstack">Full-Stack &amp; Mobile</option>
+          <option value="ai_automation">IA &amp; Automação</option>
+          <option value="iot_hardware">Hardware &amp; IoT</option>
+          <option value="cad_3d">Modelagem 3D &amp; CAD</option>
+          <option value="multi_squad">Multi-Squad</option>
+        </select>
+
+        <select id="filterPlatform" aria-label="Filtrar por plataforma">
+          <option value="all">Todas as plataformas</option>
+          <option value="99freelas">99Freelas</option>
+          <option value="freelancer">Freelancer.com</option>
+          <option value="workana">Workana</option>
+          <option value="upwork">Upwork</option>
+        </select>
+
+        <select id="filterSort" aria-label="Ordenar vagas">
+          <option value="score">Ranking Sniper (Score ↓)</option>
+          <option value="recent">Mais Recentes</option>
+        </select>
+
+        <input id="filterSearch" type="search" placeholder="Buscar por palavra, tag ou tecnologia (ex.: ESP32, 3D, React)..." />
+      </div>
+    </section>
+
+    <main id="jobsContainer" class="jobs-grid" aria-live="polite">
+      <div class="empty-state">Carregando oportunidades...</div>
+    </main>
+  </div>
+
+  <!-- Modal Drops & Scripts (Workana, Upwork & 99Freelas) -->
+  <dialog id="workanaDialog" closedby="any" aria-labelledby="workanaDialogTitle">
+    <div class="dialog-header">
+      <h2 id="workanaDialogTitle">Drops Semi-Manuais &amp; Scripts no Navegador</h2>
+      <button type="button" class="btn btn-ghost btn-sm" data-close-dialog="workanaDialog">Fechar</button>
+    </div>
+
+    <div class="dialog-body">
+      <p class="muted-note">
+        <strong>99Freelas</strong> e <strong>Freelancer.com</strong> rodam 100% no background pelo botão principal. Para <strong>Workana</strong> (Vue/Cloudflare JSD) e <strong>Upwork</strong> (anti-bot/sessão logada), use os scripts abaixo direto no seu navegador:
+      </p>
+
+      <div class="automation-links">
+        <div class="script-box">
+          <h3>1. Workana (Bookmarklet 1 clique + Auto-Sync)</h3>
+          <p>Arraste o Bookmarklet para os favoritos ou instale o Userscript para enviar vagas do Workana a cada 30s.</p>
+          <div class="action-group">
+            <a id="workanaBookmarkletLink" class="bookmarklet-chip" href="#">Enviar Workana → PET v2</a>
+            <a id="userscriptLink" class="btn btn-secondary btn-sm" href="/scripts/workana-sync.user.js" target="_blank" rel="noopener">Userscript Workana (.user.js)</a>
+          </div>
+        </div>
+
+        <div class="script-box">
+          <h3>2. Upwork (Bookmarklet 1 clique + Auto-Sync)</h3>
+          <p>Funciona tanto em <code>/nx/search/jobs/</code> quanto em <code>/freelance-jobs/&lt;skill&gt;/</code>.</p>
+          <div class="action-group">
+            <a id="upworkBookmarkletLink" class="bookmarklet-chip" href="#">Enviar Upwork → PET v2</a>
+            <a id="upworkUserscriptLink" class="btn btn-secondary btn-sm" href="/scripts/upwork-sync.user.js" target="_blank" rel="noopener">Userscript Upwork (.user.js)</a>
+          </div>
+        </div>
+
+        <div class="script-box">
+          <h3>3. Pré-Preencher Proposta no 99Freelas</h3>
+          <p>Arraste para os favoritos. Após clicar em <strong>[Assumir &amp; Copiar]</strong> no painel, abra a vaga e clique neste favorito para colar a proposta na caixa do 99Freelas.</p>
+          <a id="freelasPrefillLink" class="bookmarklet-chip" href="#">Colar Proposta PET v2</a>
+        </div>
+      </div>
+
+      <hr class="divider" />
+
+      <form id="workanaDropForm" class="stack-form">
+        <div class="form-grid-2">
+          <label>
+            <span>Plataforma do Drop Manual</span>
+            <select id="dropPlatform">
+              <option value="workana">Workana (/workana-drop)</option>
+              <option value="upwork">Upwork (/upwork-drop)</option>
+            </select>
+          </label>
+          <div class="action-group" style="align-self: end;">
+            <button type="button" id="btnTestSampleWorkana" class="btn btn-ghost btn-sm">Exemplo Workana</button>
+            <button type="button" id="btnTestSampleUpwork" class="btn btn-ghost btn-sm">Exemplo Upwork</button>
+          </div>
+        </div>
+        <label for="workanaRawInput"><strong>HTML da listagem ou JSON:</strong></label>
+        <textarea id="workanaRawInput" rows="7" placeholder="Cole aqui o HTML copiado da página (Workana ou Upwork) ou um JSON [{ title, description, url, budgetText, tags }]..."></textarea>
+        <div class="dialog-actions">
+          <button type="submit" class="btn btn-primary">Enviar para Pipeline IA</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Modal Configurações & Bio Coringa -->
+  <dialog id="settingsDialog" closedby="any" aria-labelledby="settingsDialogTitle">
+    <div class="dialog-header">
+      <h2 id="settingsDialogTitle">Configurações, Chave Gemini &amp; Bio Coringa (system.md)</h2>
+      <button type="button" class="btn btn-ghost btn-sm" data-close-dialog="settingsDialog">Fechar</button>
+    </div>
+
+    <form id="settingsForm" class="dialog-body stack-form">
+      <div class="form-grid-2">
+        <label>
+          <span>Nome do Coletivo</span>
+          <input id="cfgCollectiveName" type="text" required />
+        </label>
+        <label>
+          <span>Modelo Gemini</span>
+          <input id="cfgGeminiModel" type="text" required />
+        </label>
+      </div>
+
+      <div class="form-grid-2">
+        <label>
+          <span>Gemini API Key (opcional atualizar aqui)</span>
+          <input id="cfgGeminiKey" type="password" placeholder="AIza... (deixe vazio para manter atual)" />
+        </label>
+        <label>
+          <span>Confiança mínima (0.0 a 1.0)</span>
+          <input id="cfgMinConfidence" type="number" min="0" max="1" step="0.05" required />
+        </label>
+      </div>
+
+      <div class="form-grid-3">
+        <label>
+          <span>Intervalo do Cron (min)</span>
+          <input id="cfgPollInterval" type="number" min="1" max="60" required />
+        </label>
+        <label>
+          <span>Páginas por Categoria</span>
+          <input id="cfgPollPages" type="number" min="1" max="5" required />
+        </label>
+        <label class="checkbox-label">
+          <input id="cfgAutoPoll" type="checkbox" />
+          <span>Polling automático ativo</span>
+        </label>
+      </div>
+
+      <label>
+        <span>Categorias do 99Freelas (separadas por vírgula)</span>
+        <input id="cfgCategories" type="text" required />
+      </label>
+
+      <div class="form-grid-2">
+        <label class="checkbox-label">
+          <input id="cfgFreelancerEnabled" type="checkbox" />
+          <span>Ativar scraping automático no Freelancer.com</span>
+        </label>
+        <label>
+          <span>Queries Freelancer.com (vírgula)</span>
+          <input id="cfgFreelancerQueries" type="text" required />
+        </label>
+      </div>
+
+      <label>
+        <span>Bio Coringa &amp; Regras Sniper (<code>system.md</code>)</span>
+        <textarea id="cfgSystemBio" rows="12" required></textarea>
+      </label>
+
+      <div class="dialog-actions">
+        <button type="button" class="btn btn-ghost" data-close-dialog="settingsDialog">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Salvar Configurações</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

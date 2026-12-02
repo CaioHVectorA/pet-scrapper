@@ -24,13 +24,13 @@ export const DEFAULT_FREELAS99_CATEGORIES = [
 
 export const DEFAULT_FREELANCER_QUERIES = [
   "esp32",
-  "3d modeling",
-  "pcb design",
+  "impressao 3d",
+  "pcb",
   "react typescript",
-  "ai automation",
+  "automacao ia",
 ];
 
-export const DEFAULT_FREELANCER_LANGUAGES = ["pt", "en"];
+export const DEFAULT_FREELANCER_LANGUAGES = ["pt"];
 
 export function parseCsvList(value: string | undefined, fallback: string[]): string[] {
   if (!value) return fallback;

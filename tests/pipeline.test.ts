@@ -202,6 +202,42 @@ describe("Stage 0 Anti-CREA & Compliance Guardrails", () => {
     });
     expect(heavyMech.hardDiscard).toBe(true);
   });
+
+  test("hard-discards non-Portuguese (English/Spanish) jobs and accepts PT-BR with tech loanwords", () => {
+    const enJob = evaluateGuardrails({
+      title: "Looking for an ESP32 firmware engineer",
+      description: "Need custom ESP32 PCB layout and 3D printed enclosure STL for our product.",
+      category: "Engenharia",
+      tags: ["ESP32", "PCB"],
+      published_at_ms: Date.now() - 10 * 60_000,
+      proposals_count: 2,
+      budget_text: "$500",
+    });
+    expect(enJob.hardDiscard).toBe(true);
+    expect(enJob.discardReason).toContain("PT-BR");
+
+    const esJob = evaluateGuardrails({
+      title: "Desarrollo de sistema IoT con ESP32",
+      description: "Necesito crear una aplicación web con base de datos y presupuesto fijo.",
+      category: "Ingeniería",
+      tags: ["ESP32"],
+      published_at_ms: Date.now() - 10 * 60_000,
+      proposals_count: 1,
+      budget_text: "$400",
+    });
+    expect(esJob.hardDiscard).toBe(true);
+
+    const ptTechJob = evaluateGuardrails({
+      title: "Dashboard React TypeScript com API Node e PostgreSQL",
+      description: "Precisamos desenvolver um painel web usando React, Next.js e Docker com deploy em VPS.",
+      category: "Web & Software",
+      tags: ["React", "TypeScript", "API"],
+      published_at_ms: Date.now() - 10 * 60_000,
+      proposals_count: 3,
+      budget_text: "R$ 1.500",
+    });
+    expect(ptTechJob.hardDiscard).toBe(false);
+  });
 });
 
 describe("Workana Drop & API Workflow", () => {
@@ -429,7 +465,7 @@ describe("Workana Drop & API Workflow", () => {
     const upworkHtml = `
       <article class="job-tile" data-test="JobTile" data-ev-job-uid="2120254505643819478">
         <h2 class="job-tile-title">
-          <a class="air3-link" data-test="job-tile-title-link UpCLink" href="/jobs/ESP32-PCB-Designer-Needed_~022120254505643819478/">ESP32 PCB Designer Needed</a>
+          <a class="air3-link" data-test="job-tile-title-link UpCLink" href="/jobs/ESP32-PCB-Designer-Needed_~022120254505643819478/">Desenvolvimento de PCB ESP32 com Case 3D</a>
         </h2>
         <small data-test="job-pubilshed-date"><span>Posted 3 hours ago</span></small>
         <ul data-test="JobInfo">
@@ -437,7 +473,7 @@ describe("Workana Drop & API Workflow", () => {
           <li data-test="experience-level"><strong>Intermediate</strong></li>
           <li data-test="is-fixed-price"><strong class="rr-mask">$500.00</strong></li>
         </ul>
-        <div data-test="UpCLineClamp JobDescription"><p>Need custom ESP32 PCB layout and 3D printed enclosure STL.</p></div>
+        <div data-test="UpCLineClamp JobDescription"><p>Precisamos de layout de PCB customizada com ESP32 e gabinete em STL para impressão 3D.</p></div>
         <div data-test="TokenClamp JobAttrs">
           <button data-test="token"><span>ESP32</span></button>
           <button data-test="token"><span>PCB Design</span></button>
@@ -483,8 +519,11 @@ describe("Workana Drop & API Workflow", () => {
 
     await pipeline.processPendingQueue();
     const uw1Before = db.getJobById(dropJson.jobIds[0]!);
+    const uw2English = db.getJobById(dropJson.jobIds[1]!);
     expect(uw1Before?.status).toBe("approved");
     expect(uw1Before?.proposal_text).toBeNull();
+    expect(uw2English?.status).toBe("discarded");
+    expect(uw2English?.discard_source).toBe("guardrail");
 
     const uwGenRes = await app.handle(
       new Request(`http://localhost:3000/api/jobs/${uw1Before!.id}/proposal`, {
@@ -496,7 +535,7 @@ describe("Workana Drop & API Workflow", () => {
       job: { proposal_text: string };
     };
     expect(uwGenJson.ok).toBe(true);
-    expect(uwGenJson.job.proposal_text).toContain("We are the PET Elétrica UFF");
+    expect(uwGenJson.job.proposal_text).toContain("Nós, da equipe do PET Elétrica UFF");
 
     const userJsRes = await app.handle(
       new Request("http://localhost:3000/scripts/upwork-sync.user.js"),

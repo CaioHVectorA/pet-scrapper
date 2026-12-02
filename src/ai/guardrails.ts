@@ -5,6 +5,55 @@ import type {
 } from "../types.ts";
 import { parsePayToBRL } from "./scoring.ts";
 
+export function isPortugueseText(text: string): boolean {
+  const clean = text
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\b[\w.-]+\.(?:com|net|org|io|br|dev|app|ai)\b/gi, " ")
+    .trim();
+  if (!clean) return false;
+
+  const ptDiacritics =
+    (clean.match(/[ãõ]/gi) ?? []).length * 2 +
+    (clean.match(/[çáéíóúâêôà]/gi) ?? []).length;
+
+  const ptWords = (
+    clean.match(
+      /\b(?:n[ãa]o|com|em|um|uma|uns|umas|das|dos|nas|nos|ao|aos|pelo|pela|pelos|pelas|esse|essa|isso|este|esta|isto|seu|sua|seus|suas|nosso|nossa|nossos|nossas|meu|minha|preciso|precisamos|precisando|precisa|procuro|procuramos|busco|buscamos|quero|queremos|querendo|estou|estamos|tenho|temos|desenvolver|desenvolvimento|projeto|projetos|solu[çc][ãa]o|solu[çc][õo]es|automa[çc][ãa]o|integra[çc][ãa]o|impress[ãa]o|or[çc]amento|eletr[ôo]nico|eletr[ôo]nica|tamb[ée]m|j[áa]|ser[áa]|est[áa]|est[ãa]o|fazer|feito|feita|criar|cria[çc][ãa]o|atualiza[çc][ãa]o|manuten[çc][ãa]o|configura[çc][ãa]o|instala[çc][ãa]o|otimiza[çc][ãa]o|aplicativo|entreg[áa]vel|arquivos|arquivo|painel|gabinete|c[óo]digo|usu[áa]rio|usu[áa]rios|ol[áa]|obrigado|obrigada|voc[êe]|voc[êe]s|atrav[ée]s|servi[çc]o|servi[çc]os|funcionalidade|funcionalidades|necess[áa]rio|necess[áa]ria|alterar|altera[çc][ãa]o|corrigir|corre[çc][ãa]o|conectar|ajustar|ajuste|ajustes|montar|placa|esquem[áa]tico|prot[óo]tipo)\b/gi,
+    ) ?? []
+  ).length;
+
+  const ptSoftWords = (
+    clean.match(
+      /\b(?:para|que|de|da|sistema|dados|prazo|cliente|empresa|sobre|entre|apenas)\b/gi,
+    ) ?? []
+  ).length;
+
+  const enWords = (
+    clean.match(
+      /\b(?:the|and|for|with|need|needed|looking|build|building|develop|developer|development|engineer|engineering|designer|designing|project|projects|using|must|have|should|would|will|this|that|these|those|from|your|our|you|are|we|they|want|wanted|create|creating|custom|enclosure|printed|required|requires|experience|budget|hourly|fixed|price|please|hello|years|work|working|into|about|which|who|what|when|where)\b/gi,
+    ) ?? []
+  ).length;
+
+  const esSignals =
+    (clean.match(/[ñ¿¡]/gi) ?? []).length * 3 +
+    (clean.match(/\b\p{L}+(?:ci[óo]n|si[óo]n)\b/giu) ?? []).length * 2 +
+    (
+      clean.match(
+        /\b(?:necesito|necesitamos|proyecto|proyectos|desarrollo|desarrollar|desarrollador|dise[ñn]o|dise[ñn]ar|aplicaci[óo]n|presupuesto|impresi[óo]n|electr[óo]nica|electr[óo]nico|quiero|queremos|tengo|tenemos|estoy|estamos|muy|gracias|hola|desde|hacia|hasta|pero|porque|unos|unas|los|las|del|con|una|sin|mediante|hacer|trabajo|plataforma)\b/gi,
+      ) ?? []
+    ).length;
+
+  const ptScore = ptDiacritics + ptWords * 2;
+  if (enWords >= 2 && enWords * 2 >= ptScore + ptSoftWords) {
+    return false;
+  }
+  if (esSignals >= 2 && esSignals * 2 >= ptScore) {
+    return false;
+  }
+  return ptScore >= 1 || (ptSoftWords >= 2 && enWords === 0 && esSignals === 0);
+}
+
 interface DiscardRule {
   pattern: RegExp;
   reason: string;
@@ -279,6 +328,15 @@ export function evaluateGuardrails(
     }
   }
 
+  if (!isPortugueseText(`${job.title}\n${job.description}`)) {
+    return buildHardDiscard(
+      "Vaga fora do idioma Português (PT-BR) — modo apenas PT-BR ativo.",
+      job,
+      haystack,
+      nowMs,
+    );
+  }
+
   const lower = haystack.toLowerCase();
   const scores: Record<Exclude<MatchedProfile, "multi_squad" | "none">, number> = {
     fullstack: 0,
@@ -396,28 +454,16 @@ export function buildHeuristicProposalPreview(
     none: ["Núcleo Técnico Geral"],
   };
 
-  const isLikelyEnglish =
-    !/[áàâãéêíóôõúç]/i.test(`${job.title} ${job.description}`) &&
-    /\b(?:need|looking for|looking|build|develop|firmware|enclosure|engineer|prototype|project|with|and)\b/i.test(
-      `${job.title} ${job.description}`,
-    );
-
   const baseBudget = evalResult.extractedBudgetBRL ?? (evalResult.matchedHint === "cad_3d" ? 450 : 900);
   const minBRL = Math.max(200, Math.round(baseBudget * 0.85));
   const maxBRL = Math.max(minBRL + 150, Math.round(baseBudget * 1.4));
   const days = evalResult.matchedHint === "cad_3d" ? 4 : 7;
 
-  const proposalText = isLikelyEnglish
-    ? [
-        `We are the ${collectiveName} engineering R&D team, and after reviewing "${job.title}", we have mapped out a direct technical architecture using ${kwList} to deliver a production-ready solution.`,
-        `Because we operate as a 6-member Electrical Engineering squad (UFF – Brazil), we split software, AI, embedded hardware, and 3D CAD tracks in parallel to cut turnaround time in half while maintaining strict engineering rigor.`,
-        `To finalize scope and timeline quickly: do you already have existing files, schematics, or visual references, and what is your target deadline for the first working milestone?`,
-      ].join("\n\n")
-    : [
-        `Nós, da equipe do ${collectiveName}, analisamos o escopo de "${job.title}" e já desenhamos uma abordagem direta usando ${kwList} para entregar uma solução estável e bem estruturada.`,
-        `Por atuarmos como núcleo multidisciplinar com 6 integrantes da Engenharia Elétrica (UFF), dividimos as frentes em paralelo para acelerar a entrega sem abrir mão de testes e documentação clara.`,
-        `Para fecharmos o orçamento e o cronograma exatos hoje mesmo, dois pontos rápidos: já existe algum código/protótipo ou referência visual inicial, e qual é o prazo ideal para colocarmos a primeira versão em operação?`,
-      ].join("\n\n");
+  const proposalText = [
+    `Nós, da equipe do ${collectiveName}, analisamos o escopo de "${job.title}" e já desenhamos uma abordagem direta usando ${kwList} para entregar uma solução estável e bem estruturada.`,
+    `Por atuarmos como núcleo multidisciplinar com 6 integrantes da Engenharia Elétrica (UFF), dividimos as frentes em paralelo para acelerar a entrega sem abrir mão de testes e documentação clara.`,
+    `Para fecharmos o orçamento e o cronograma exatos hoje mesmo, dois pontos rápidos: já existe algum código/protótipo ou referência visual inicial, e qual é o prazo ideal para colocarmos a primeira versão em operação?`,
+  ].join("\n\n");
 
   return {
     proposalText,
@@ -426,14 +472,9 @@ export function buildHeuristicProposalPreview(
     estimatedDays: days,
     suggestedSquad: squadMap[evalResult.matchedHint],
     technicalHook: `Prévia local (configure GEMINI_API_KEY para Sniper IA completo) — match em ${kwList}`,
-    clarifyingQuestions: isLikelyEnglish
-      ? [
-          "Do you already have existing code, 3D files, or schematics?",
-          "What is your target timeline for the first working milestone?",
-        ]
-      : [
-          "Já existe código, modelo 3D ou referência técnica inicial?",
-          "Qual o prazo-alvo para o primeiro entregável funcional?",
-        ],
+    clarifyingQuestions: [
+      "Já existe código, modelo 3D ou referência técnica inicial?",
+      "Qual o prazo-alvo para o primeiro entregável funcional?",
+    ],
   };
 }

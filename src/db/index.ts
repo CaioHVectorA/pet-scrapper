@@ -897,12 +897,14 @@ export function createAppDatabase(dbPath: string = DB_PATH) {
     db.close();
   }
 
-  const zeroRanked = db
+  const needsRecalc = db
     .query<{ cnt: number }, []>(
-      "SELECT COUNT(*) as cnt FROM jobs WHERE status NOT IN ('discarded', 'pending_ai') AND (rank_score = 0 OR pay_score = 0)",
+      `SELECT COUNT(*) as cnt FROM jobs
+       WHERE status NOT IN ('discarded', 'pending_ai')
+         AND (rank_score = 0 OR pay_score = 0 OR score_breakdown_json NOT LIKE '%"pricing":%')`,
     )
     .get();
-  if ((zeroRanked?.cnt ?? 0) > 0) {
+  if ((needsRecalc?.cnt ?? 0) > 0) {
     recalculateActiveScores();
   }
 
